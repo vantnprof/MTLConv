@@ -1,0 +1,318 @@
+{
+  "ResNet101-CIFAR10 - val_accuracy": "#000000",
+  "ResNet101-CIFAR10-25 - val_accuracy": "#000000",
+  "ResNet101-CIFAR10-25": "#000000",
+  "ResNet101-CIFAR10": "#000000",
+
+  "LR[K=75]-ResNet101-CIFAR10 - val_accuracy":   	"#FFA500"  ,
+  "LR[K=75]-ResNet101-CIFAR10-25":  	"#FFA500",
+  "LR[K=75]-ResNet101-CIFAR10":  	"#FFA500" ,
+  "LR[K=75]-ResNet101-CIFAR10-25 - val_accuracy":  	"#FFA500",
+
+  "LR[K=150]-ResNet101-CIFAR10 - val_accuracy":  "#FFA500" ,
+  "LR[K=150]-ResNet101-CIFAR10-25": "#FFA500",
+  "LR[K=150]-ResNet101-CIFAR10": "#FFA500",
+  "LR[K=150]-ResNet101-CIFAR10-25 - val_accuracy": "#FFA500",
+  
+  "LR[K=229]-ResNet101-CIFAR10 - val_accuracy":  "#FFA500",
+  "LR[K=229]-ResNet101-CIFAR10-25": "#FFA500",
+  "LR[K=229]-ResNet101-CIFAR10": "#FFA500",
+  "LR[K=229]-ResNet101-CIFAR10-25 - val_accuracy": "#FFA500",
+
+  "LR[K=260]-ResNet101-CIFAR10 - val_accuracy":  	"#FFA500" ,
+  "LR[K=260]-ResNet101-CIFAR10-25": "#FFA500",
+  "LR[K=260]-ResNet101-CIFAR10": "#FFA500",
+  "LR[K=260]-ResNet101-CIFAR10-25 - val_accuracy": "#FFA500",
+
+  "LR[K=300]-ResNet101-CIFAR10 - val_accuracy":  	 	"#FFA500"  ,
+  "LR[K=300]-ResNet101-CIFAR10-25":  	"#FFA500" ,
+  "LR[K=300]-ResNet101-CIFAR10":  	"#FFA500" ,
+  "LR[K=300]-ResNet101-CIFAR10-25 - val_accuracy":  	"#FFA500" ,
+  
+  "MLconv[R=4]-ResNet101-CIFAR10-25 - val_accuracy": "#0000FF",
+  "MLconv[R=4]-ResNet101-CIFAR10": "#0000FF",
+  "MLconv[R=4]-ResNet101-CIFAR10-25": "#0000FF",
+  "MLconv[R=4]-ResNet101-CIFAR10 - val_accuracy": "#0000FF",
+
+  "MLconv[R=6]-ResNet101-CIFAR10-25 - val_accuracy": "#0000FF",
+  "MLconv[R=6]-ResNet101-CIFAR10-25": "#0000FF",
+  "MLconv[R=6]-ResNet101-CIFAR10 - val_accuracy": "#0000FF",
+  "MLconv[R=6]-ResNet101-CIFAR10": "#0000FF",
+  
+  "MLconv[R=8]-ResNet101-CIFAR10-25 - val_accuracy": "#0000FF",
+  "MLconv[R=8]-ResNet101-CIFAR10-25": "#0000FF",
+  "MLconv[R=8]-ResNet101-CIFAR10 - val_accuracy": "#0000FF",
+  "MLconv[R=8]-ResNet101-CIFAR10": "#0000FF",
+
+  "MLconv[R=200]-ResNet101-CIFAR10-25 - val_accuracy": "#0000FF",
+  "MLconv[R=200]-ResNet101-CIFAR10-25": "#0000FF",
+  "MLconv[R=200]-ResNet101-CIFAR10 - val_accuracy": "#0000FF",
+  "MLconv[R=200]-ResNet101-CIFAR10": "#0000FF",
+
+  "MLconv[R=100]-ResNet101-CIFAR10-25 - val_accuracy": "#0000FF",
+  "MLconv[R=100]-ResNet101-CIFAR10 - val_accuracy": "#0000FF",
+  "MLconv[R=100]-ResNet101-CIFAR10-25": "#0000FF",
+  "MLconv[R=100]-ResNet101-CIFAR10": "#0000FF",
+
+  "MLconv[R=50]-ResNet101-CIFAR10-25 - val_accuracy": "#0000FF",
+  "MLconv[R=50]-ResNet101-CIFAR10 - val_accuracy": "#0000FF",
+  "MLconv[R=50]-ResNet101-CIFAR10-25": "#0000FF",
+  "MLconv[R=50]-ResNet101-CIFAR10": "#0000FF",
+
+  "MLconv[R=1]-ResNet101-CIFAR10-25 - val_accuracy": "#0000FF",
+  "MLconv[R=1]-ResNet101-CIFAR10 - val_accuracy": "#0000FF",
+  "MLconv[R=1]-ResNet101-CIFAR10-25": "#0000FF",
+  "MLconv[R=1]-ResNet101-CIFAR10": "#0000FF",
+
+  "MTL[T=60]-ResNet101-CIFAR10-25": "#FF0000",
+  "MTL[T=60]-ResNet101-CIFAR10": "#FF0000",
+  "MTL[T=60]-ResNet101-CIFAR10 - val_accuracy": "#FF0000",
+  "MTL[T=60]-ResNet101-CIFAR10-25 - val_accuracy": "#FF0000",
+
+  "MTL[T=45]-ResNet101-CIFAR10-25 - val_accuracy": "#FF0000",
+  "MTL[T=45]-ResNet101-CIFAR10 - val_accuracy": "#FF0000",
+  "MTL[T=45]-ResNet101-CIFAR10-25": "#FF0000",
+  "MTL[T=45]-ResNet101-CIFAR10": "#FF0000",
+
+  "MTL[T=43]-ResNet101-CIFAR10": "#FF0000",
+  "MTL[T=43]-ResNet101-CIFAR10-25": "#FF0000",
+  "MTL[T=43]-ResNet101-CIFAR10 - val_accuracy": "#FF0000",
+  "MTL[T=43]-ResNet101-CIFAR10-25 - val_accuracy": "#FF0000",
+
+  "MTL[T=42]-ResNet101-CIFAR10-25 - val_accuracy": "#FF0000",
+  "MTL[T=42]-ResNet101-CIFAR10 - val_accuracy": "#FF0000",
+  "MTL[T=42]-ResNet101-CIFAR10-25": "#FF0000",
+  "MTL[T=42]-ResNet101-CIFAR10": "#FF0000",
+
+  "MTL[T=30]-ResNet101-CIFAR10-25 - val_accuracy": "#FF0000",
+  "MTL[T=30]-ResNet101-CIFAR10": "#FF0000",
+  "MTL[T=30]-ResNet101-CIFAR10 - val_accuracy": "#FF0000",
+  "MTL[T=30]-ResNet101-CIFAR10-25": "#FF0000",
+
+  "MTL[T=16]-ResNet101-CIFAR10": "#FF0000",
+  "MTL[T=16]-ResNet101-CIFAR10-25": "#FF0000",
+  "MTL[T=16]-ResNet101-CIFAR10 - val_accuracy": "#FF0000",
+  "MTL[T=16]-ResNet101-CIFAR10-25 - val_accuracy": "#FF0000",
+
+  "MTL[T=15]-ResNet101-CIFAR10-25 - val_accuracy": "#FF0000",
+  "MTL[T=15]-ResNet101-CIFAR10 - val_accuracy": "#FF0000",
+  "MTL[T=15]-ResNet101-CIFAR10-25": "#FF0000",
+  "MTL[T=15]-ResNet101-CIFAR10": "#FF0000",
+
+  "MTL[T=4]-ResNet101-CIFAR10": "#FF0000",
+  "MTL[T=4]-ResNet101-CIFAR10-25": "#FF0000",
+  "MTL[T=4]-ResNet101-CIFAR10 - val_accuracy": "#FF0000",
+  "MTL[T=4]-ResNet101-CIFAR10-25 - val_accuracy": "#FF0000",
+      
+  "MTL[T=3]-ResNet101-CIFAR10-25 - val_accuracy": "#FF0000",
+  "MTL[T=3]-ResNet101-CIFAR10 - val_accuracy": "#FF0000",
+  "MTL[T=3]-ResNet101-CIFAR10-25": "#FF0000",
+  "MTL[T=3]-ResNet101-CIFAR10": "#FF0000",
+
+  "LR-MTL[T=42,lambda=0.2]-ResNet101-CIFAR10": "#228B22",
+  "LR-MTL[T=42,lambda=0.2]-ResNet101-CIFAR10-25": "#228B22",
+  "LR-MTL[T=42,lambda=0.2]-ResNet101-CIFAR10 - val_accuracy": "#228B22",
+  "LR-MTL[T=42,lambda=0.2]-ResNet101-CIFAR10-25 - val_accuracy": "#228B22",
+
+  "LR-MTL[T=42,lambda=0.05]-ResNet101-CIFAR10": "#228B22",
+  "LR-MTL[T=42,lambda=0.05]-ResNet101-CIFAR10-25": "#228B22",
+  "LR-MTL[T=42,lambda=0.05]-ResNet101-CIFAR10 - val_accuracy": "#228B22",
+  "LR-MTL[T=42,lambda=0.05]-ResNet101-CIFAR10-25 - val_accuracy": "#228B22",
+
+  "LR-MTL[T=15,lambda=0.15]-ResNet101-CIFAR10": "#228B22",
+  "LR-MTL[T=15,lambda=0.15]-ResNet101-CIFAR10-25": "#228B22",
+  "LR-MTL[T=15,lambda=0.15]-ResNet101-CIFAR10 - val_accuracy": "#228B22",
+  "LR-MTL[T=15,lambda=0.15]-ResNet101-CIFAR10-25 - val_accuracy": "#228B22",
+
+  "LR-MTL[T=15,lambda=0.1]-ResNet101-CIFAR10": "#228B22",
+  "LR-MTL[T=15,lambda=0.1]-ResNet101-CIFAR10-25": "#228B22",
+  "LR-MTL[T=15,lambda=0.1]-ResNet101-CIFAR10 - val_accuracy": "#228B22",
+  "LR-MTL[T=15,lambda=0.1]-ResNet101-CIFAR10-25 - val_accuracy": "#228B22",
+
+  "LR-MTL[T=3,lambda=0.05]-ResNet101-CIFAR10": "#228B22",
+  "LR-MTL[T=3,lambda=0.05]-ResNet101-CIFAR10-25": "#228B22",
+  "LR-MTL[T=3,lambda=0.05]-ResNet101-CIFAR10 - val_accuracy": "#228B22",
+  "LR-MTL[T=3,lambda=0.05]-ResNet101-CIFAR10-25 - val_accuracy": "#228B22",
+
+  "LR-MTL[T=3,lambda=0.03]-ResNet101-CIFAR10": "#228B22",
+  "LR-MTL[T=3,lambda=0.03]-ResNet101-CIFAR10-25": "#228B22",
+  "LR-MTL[T=3,lambda=0.03]-ResNet101-CIFAR10 - val_accuracy": "#228B22",
+  "LR-MTL[T=3,lambda=0.03]-ResNet101-CIFAR10-25 - val_accuracy": "#228B22",
+  
+  "YOLO11x-DOTAv1": "#000000",
+  "YOLO11x-DOTAv1-23": "#000000",
+  "YOLO11x-DOTAv1 - metrics/mAP50(B)": "#000000",
+  "YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#000000",
+  "YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#000000",
+  "YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#000000",
+
+  "LR[K=300]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#FFA500",
+  "LR[K=300]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#FFA500",
+  "LR[K=300]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#FFA500",
+  "LR[K=300]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#FFA500",
+  "LR[K=300]-YOLO11x-DOTAv1-23": "#FFA500",
+  "LR[K=300]-YOLO11x-DOTAv1": "#FFA500",
+
+  "LR[K=265]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#FFA500",
+  "LR[K=265]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#FFA500",
+  "LR[K=265]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#FFA500",
+  "LR[K=265]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#FFA500",
+  "LR[K=265]-YOLO11x-DOTAv1-23": "#FFA500",
+  "LR[K=265]-YOLO11x-DOTAv1": "#FFA500",
+
+  "LR[K=220]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#FFA500",
+  "LR[K=220]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#FFA500",
+  "LR[K=220]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#FFA500",
+  "LR[K=220]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#FFA500",
+  "LR[K=220]-YOLO11x-DOTAv1-23": "#FFA500",
+  "LR[K=220]-YOLO11x-DOTAv1": "#FFA500",
+
+  "LR[K=180]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#FFA500",
+  "LR[K=180]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#FFA500",
+  "LR[K=180]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#FFA500",
+  "LR[K=180]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#FFA500",
+  "LR[K=180]-YOLO11x-DOTAv1-23": "#FFA500",
+  "LR[K=180]-YOLO11x-DOTAv1": "#FFA500",
+
+
+  "MLconv[R=5]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=5]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=5]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=5]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=5]-YOLO11x-DOTAv1": "#0000FF",
+  "MLconv[R=5]-YOLO11x-DOTAv1-23": "#0000FF",
+
+  "MLconv[R=4]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=4]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=4]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=4]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=4]-YOLO11x-DOTAv1": "#0000FF",
+  "MLconv[R=4]-YOLO11x-DOTAv1-23": "#0000FF",
+
+  "MLconv[R=2]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=2]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=2]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=2]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=2]-YOLO11x-DOTAv1": "#0000FF",
+  "MLconv[R=2]-YOLO11x-DOTAv1-23": "#0000FF",
+
+  "MLconv[R=1]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=1]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=1]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=1]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=1]-YOLO11x-DOTAv1": "#0000FF",
+  "MLconv[R=1]-YOLO11x-DOTAv1-23": "#0000FF",
+
+  "MLconv[R=150]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=150]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=150]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=150]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=150]-YOLO11x-DOTAv1": "#0000FF",
+  "MLconv[R=150]-YOLO11x-DOTAv1-23": "#0000FF",
+
+  "MLconv[R=100]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=100]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=100]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=100]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=100]-YOLO11x-DOTAv1": "#0000FF",
+  "MLconv[R=100]-YOLO11x-DOTAv1-23": "#0000FF",
+
+  "MLconv[R=50]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=50]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#0000FF",
+  "MLconv[R=50]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=50]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#0000FF",
+  "MLconv[R=50]-YOLO11x-DOTAv1": "#0000FF",
+  "MLconv[R=50]-YOLO11x-DOTAv1-23": "#0000FF",
+
+  "MTL[T=16]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=16]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=16]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=16]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=16]-YOLO11x-DOTAv1": "#FF0000",
+  "MTL[T=16]-YOLO11x-DOTAv1-23": "#FF0000",
+
+  "MTL[T=17]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=17]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=17]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=17]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=17]-YOLO11x-DOTAv1": "#FF0000",
+  "MTL[T=17]-YOLO11x-DOTAv1-23": "#FF0000",
+
+  "MTL[T=23]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=23]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=23]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=23]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=23]-YOLO11x-DOTAv1": "#FF0000",
+  "MTL[T=23]-YOLO11x-DOTAv1-23": "#FF0000",
+
+  "MTL[T=24]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=24]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=24]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=24]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=24]-YOLO11x-DOTAv1": "#FF0000",
+  "MTL[T=24]-YOLO11x-DOTAv1-23": "#FF0000",
+
+  "MTL[T=30]-YOLO11x-DOTAv1": "#FF0000",
+  "MTL[T=30]-YOLO11x-DOTAv1-23": "#FF0000",
+  "MTL[T=30]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=30]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=30]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=30]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#FF0000",
+
+  "MTL[T=36]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=36]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=36]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=36]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=36]-YOLO11x-DOTAv1": "#FF0000",
+  "MTL[T=36]-YOLO11x-DOTAv1-23": "#FF0000",
+
+  "MTL[T=60]-YOLO11x-DOTAv1": "#FF0000",
+  "MTL[T=60]-YOLO11x-DOTAv1-23": "#FF0000",
+  "MTL[T=60]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=60]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=60]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=60]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#FF0000",
+
+  "MTL[T=61]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=61]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#FF0000",
+  "MTL[T=61]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=61]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "#FF0000",
+  "MTL[T=61]-YOLO11x-DOTAv1": "#FF0000",
+  "MTL[T=61]-YOLO11x-DOTAv1-23": "#FF0000",
+
+  "LR-MTL[T=16,lambda=0.3]-YOLO11x-DOTAv1": "#228B22",
+  "LR-MTL[T=16,lambda=0.3]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#228B22",
+
+  "LR-MTL[T=16,lambda=0.3]-YOLO11x-DOTAv1-23": "#228B22",
+  "LR-MTL[T=16,lambda=0.3]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#228B22",
+
+  "LR-MTL[T=16,lambda=0.4]-YOLO11x-DOTAv1": "#228B22",
+  "LR-MTL[T=16,lambda=0.4]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#228B22",
+
+  "LR-MTL[T=16,lambda=0.4]-YOLO11x-DOTAv1-23": "#228B22",
+  "LR-MTL[T=16,lambda=0.4]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#228B22",
+
+  "LR-MTL[T=23,lambda=0.15]-YOLO11x-DOTAv1": "#228B22",
+  "LR-MTL[T=23,lambda=0.15]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#228B22",
+
+  "LR-MTL[T=23,lambda=0.15]-YOLO11x-DOTAv1-23": "#228B22",
+  "LR-MTL[T=23,lambda=0.15]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#228B22",
+
+  "LR-MTL[T=23,lambda=0.8]-YOLO11x-DOTAv1": "#228B22",
+  "LR-MTL[T=23,lambda=0.8]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#228B22",
+
+  "LR-MTL[T=23,lambda=0.8]-YOLO11x-DOTAv1-23": "#228B22",
+  "LR-MTL[T=23,lambda=0.8]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#228B22",
+
+  "LR-MTL[T=60,lambda=0.99]-YOLO11x-DOTAv1": "#228B22",
+  "LR-MTL[T=60,lambda=0.99]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#228B22",
+
+  "LR-MTL[T=60,lambda=0.99]-YOLO11x-DOTAv1-23": "#228B22",
+  "LR-MTL[T=60,lambda=0.99]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#228B22",
+
+  "LR-MTL[T=60,lambda=0.995]-YOLO11x-DOTAv1": "#228B22",
+  "LR-MTL[T=60,lambda=0.995]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "#228B22",
+
+  "LR-MTL[T=60,lambda=0.995]-YOLO11x-DOTAv1-23": "#228B22",
+  "LR-MTL[T=60,lambda=0.995]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "#228B22"
+}

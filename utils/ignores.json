@@ -1,0 +1,67 @@
+{
+    "MLconv[R=1]-ResNet101-CIFAR10 - val_accuracy": 0,
+    "MLconv[R=1]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+    "MLconv[R=1]-ResNet101-CIFAR10": 0,
+    "MLconv[R=1]-ResNet101-CIFAR10-25": 0,
+
+    "MLconv[R=200]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+    "MLconv[R=200]-ResNet101-CIFAR10 - val_accuracy": 0,
+
+    "MLconv[R=345]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+    "MLconv[R=345]-ResNet101-CIFAR10 - val_accuracy": 0,
+    
+    "MTL[t=30]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+    "MTL[t=30]-ResNet101-CIFAR10 - val_accuracy": 0,
+    
+    "MTL[t=3]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+    "MTL[t=3]-ResNet101-CIFAR10 - val_accuracy": 0,
+
+    "MLconv[R=10]-YOLO11x-DOTAv1": 0,
+    "MTL[t=8]-YOLO11x-DOTAv1 - metrics/mAP50(B)": 0,
+    "MTL[t=13]-YOLO11x-DOTAv1 - metrics/mAP50(B)": 0,
+    "MTL[t=30]-YOLO11x-DOTAv1 - metrics/mAP50(B)": 0,
+    "MTL[t=8]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": 0,
+    "MTL[t=13]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": 0,
+    "MTL[t=30]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": 0,
+
+    "MTL[T=45]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+    "MLconv[R=100]-YOLO11x-DOTAv1 - metrics/mAP50(B)": 0,
+    "MLconv[R=100]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": 0,
+    "MTL[T=23]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": 0,
+    "MTL[T=30]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": 0,
+
+    "LR-MTL[T=42,P=175]-ResNet101-CIFAR10": 0,
+    "LR-MTL[T=42,P=175]-ResNet101-CIFAR10-25": 0,
+    "LR-MTL[T=42,P=175]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+    "LR-MTL[T=42,P=175]-ResNet101-CIFAR10 - val_accuracy": 0,
+
+    "LR-MTL[T=60,P=50]-ResNet101-CIFAR10": 0,
+    "LR-MTL[T=60,P=50]-ResNet101-CIFAR10-25": 0,
+    "LR-MTL[T=60,P=50]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+    "LR-MTL[T=60,P=50]-ResNet101-CIFAR10 - val_accuracy": 0,
+
+    "LR[K=150]-ResNet101-CIFAR10 - val_accuracy": 0,
+    "LR[K=150]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+
+    "LR[K=229]-ResNet101-CIFAR10 - val_accuracy": 0,
+    "LR[K=229]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+
+    "LR[K=260]-ResNet101-CIFAR10 - val_accuracy": 0,
+    "LR[K=260]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+
+    "LR[K=75]-ResNet101-CIFAR10 - val_accuracy": 0,
+    "LR[K=75]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+    "LR[K=75]-ResNet101-CIFAR10": 0,
+    "LR[K=75]-ResNet101-CIFAR10-25": 0,
+
+    "LR[K=150]-ResNet101-CIFAR10": 0,
+    "LR[K=150]-ResNet101-CIFAR10-25": 0,
+
+    "MLconv[R=100]-ResNet101-CIFAR10": 0,
+    "MLconv[R=100]-ResNet101-CIFAR10-25": 0,
+    "MLconv[R=100]-ResNet101-CIFAR10 - val_accuracy": 0,
+    "MLconv[R=100]-ResNet101-CIFAR10-25 - val_accuracy": 0,
+
+    "MLconv[R=200]-ResNet101-CIFAR10": 0,
+    "MLconv[R=200]-ResNet101-CIFAR10-25": 0
+}

@@ -1,0 +1,258 @@
+{
+  "ResNet101-CIFAR10 - val_accuracy": "*",
+  "ResNet101-CIFAR10-25 - val_accuracy": "*",
+  "ResNet101-CIFAR10-25": "*",
+  "ResNet101-CIFAR10": "*",
+
+  "LR[K=229]-ResNet101-CIFAR10 - val_accuracy":  "h",
+  "LR[K=229]-ResNet101-CIFAR10-25": "h",
+  "LR[K=229]-ResNet101-CIFAR10": "h",
+  "LR[K=229]-ResNet101-CIFAR10-25 - val_accuracy": "h",
+
+  "LR[K=260]-ResNet101-CIFAR10 - val_accuracy":  	"P" ,
+  "LR[K=260]-ResNet101-CIFAR10-25": "P",
+  "LR[K=260]-ResNet101-CIFAR10": "P",
+  "LR[K=260]-ResNet101-CIFAR10-25 - val_accuracy": "P",
+
+  "LR[K=300]-ResNet101-CIFAR10 - val_accuracy":  	 	","  ,
+  "LR[K=300]-ResNet101-CIFAR10-25":  	"," ,
+  "LR[K=300]-ResNet101-CIFAR10":  	"," ,
+  "LR[K=300]-ResNet101-CIFAR10-25 - val_accuracy":  	"," ,
+
+  "MLconv[R=4]-ResNet101-CIFAR10-25 - val_accuracy": "<",
+  "MLconv[R=4]-ResNet101-CIFAR10": "<",
+  "MLconv[R=4]-ResNet101-CIFAR10-25": "<",
+  "MLconv[R=4]-ResNet101-CIFAR10 - val_accuracy": "<",
+
+  "MLconv[R=6]-ResNet101-CIFAR10-25 - val_accuracy": "1",
+  "MLconv[R=6]-ResNet101-CIFAR10-25": "1",
+  "MLconv[R=6]-ResNet101-CIFAR10 - val_accuracy": "1",
+  "MLconv[R=6]-ResNet101-CIFAR10": "1",
+
+  "MLconv[R=8]-ResNet101-CIFAR10-25 - val_accuracy": "2",
+  "MLconv[R=8]-ResNet101-CIFAR10-25": "2",
+  "MLconv[R=8]-ResNet101-CIFAR10 - val_accuracy": "2",
+  "MLconv[R=8]-ResNet101-CIFAR10": "2",
+
+  "MLconv[R=1]-ResNet101-CIFAR10-25 - val_accuracy": "^",
+  "MLconv[R=1]-ResNet101-CIFAR10 - val_accuracy": "^",
+  "MLconv[R=1]-ResNet101-CIFAR10-25": "^",
+  "MLconv[R=1]-ResNet101-CIFAR10": "^",
+
+  "MTL[T=43]-ResNet101-CIFAR10": "s",
+  "MTL[T=43]-ResNet101-CIFAR10-25": "s",
+  "MTL[T=43]-ResNet101-CIFAR10 - val_accuracy": "s",
+  "MTL[T=43]-ResNet101-CIFAR10-25 - val_accuracy": "s",
+
+  "MTL[T=42]-ResNet101-CIFAR10-25 - val_accuracy": "x",
+  "MTL[T=42]-ResNet101-CIFAR10 - val_accuracy": "x",
+  "MTL[T=42]-ResNet101-CIFAR10-25": "x",
+  "MTL[T=42]-ResNet101-CIFAR10": "x",
+
+  "MTL[T=16]-ResNet101-CIFAR10": "H",
+  "MTL[T=16]-ResNet101-CIFAR10-25": "H",
+  "MTL[T=16]-ResNet101-CIFAR10 - val_accuracy": "H",
+  "MTL[T=16]-ResNet101-CIFAR10-25 - val_accuracy": "H",
+
+  "MTL[T=15]-ResNet101-CIFAR10-25 - val_accuracy": "D",
+  "MTL[T=15]-ResNet101-CIFAR10 - val_accuracy": "D",
+  "MTL[T=15]-ResNet101-CIFAR10-25": "D",
+  "MTL[T=15]-ResNet101-CIFAR10": "D",
+
+  "MTL[T=4]-ResNet101-CIFAR10": "d",
+  "MTL[T=4]-ResNet101-CIFAR10-25": "d",
+  "MTL[T=4]-ResNet101-CIFAR10 - val_accuracy": "d",
+  "MTL[T=4]-ResNet101-CIFAR10-25 - val_accuracy": "d",
+
+  "MTL[T=3]-ResNet101-CIFAR10-25 - val_accuracy": "p",
+  "MTL[T=3]-ResNet101-CIFAR10 - val_accuracy": "p",
+  "MTL[T=3]-ResNet101-CIFAR10-25": "p",
+  "MTL[T=3]-ResNet101-CIFAR10": "p",
+
+  "LR-MTL[T=42,lambda=0.2]-ResNet101-CIFAR10": "v",
+  "LR-MTL[T=42,lambda=0.2]-ResNet101-CIFAR10-25": "v",
+  "LR-MTL[T=42,lambda=0.2]-ResNet101-CIFAR10 - val_accuracy": "v",
+  "LR-MTL[T=42,lambda=0.2]-ResNet101-CIFAR10-25 - val_accuracy": "v",
+
+  "LR-MTL[T=42,lambda=0.05]-ResNet101-CIFAR10": "^",
+  "LR-MTL[T=42,lambda=0.05]-ResNet101-CIFAR10-25": "^",
+  "LR-MTL[T=42,lambda=0.05]-ResNet101-CIFAR10 - val_accuracy": "^",
+  "LR-MTL[T=42,lambda=0.05]-ResNet101-CIFAR10-25 - val_accuracy": "^",
+
+  "LR-MTL[T=15,lambda=0.15]-ResNet101-CIFAR10": "<",
+  "LR-MTL[T=15,lambda=0.15]-ResNet101-CIFAR10-25": "<",
+  "LR-MTL[T=15,lambda=0.15]-ResNet101-CIFAR10 - val_accuracy": "<",
+  "LR-MTL[T=15,lambda=0.15]-ResNet101-CIFAR10-25 - val_accuracy": "<",
+
+  "LR-MTL[T=15,lambda=0.1]-ResNet101-CIFAR10": ">",
+  "LR-MTL[T=15,lambda=0.1]-ResNet101-CIFAR10-25": ">",
+  "LR-MTL[T=15,lambda=0.1]-ResNet101-CIFAR10 - val_accuracy": ">",
+  "LR-MTL[T=15,lambda=0.1]-ResNet101-CIFAR10-25 - val_accuracy": ">",
+
+  "LR-MTL[T=3,lambda=0.05]-ResNet101-CIFAR10": "o",
+  "LR-MTL[T=3,lambda=0.05]-ResNet101-CIFAR10-25": "o",
+  "LR-MTL[T=3,lambda=0.05]-ResNet101-CIFAR10 - val_accuracy": "o",
+  "LR-MTL[T=3,lambda=0.05]-ResNet101-CIFAR10-25 - val_accuracy": "o",
+
+  "LR-MTL[T=3,lambda=0.03]-ResNet101-CIFAR10": "s",
+  "LR-MTL[T=3,lambda=0.03]-ResNet101-CIFAR10-25": "s",
+  "LR-MTL[T=3,lambda=0.03]-ResNet101-CIFAR10 - val_accuracy": "s",
+  "LR-MTL[T=3,lambda=0.03]-ResNet101-CIFAR10-25 - val_accuracy": "s",
+
+
+  "YOLO11x-DOTAv1": "*",
+  "YOLO11x-DOTAv1-23": "*",
+  "YOLO11x-DOTAv1 - metrics/mAP50(B)": "*",
+  "YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "*",
+  "YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "*",
+  "YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "*",
+
+  "LR[K=180]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "|",
+  "LR[K=180]-YOLO11x-DOTAv1-23": "|",
+  "LR[K=180]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "|",
+  "LR[K=180]-YOLO11x-DOTAv1": "|",
+
+  "LR[K=220]-YOLO11x-DOTAv1-23": "_",
+  "LR[K=220]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "_",
+  "LR[K=220]-YOLO11x-DOTAv1": "_",
+  "LR[K=220]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "_",
+
+  "LR[K=265]-YOLO11x-DOTAv1-23": "h",
+  "LR[K=265]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "h",
+  "LR[K=265]-YOLO11x-DOTAv1": "h",
+  "LR[K=265]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "h",
+
+  "LR[K=300]-YOLO11x-DOTAv1-23": "P",
+  "LR[K=300]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "P",
+  "LR[K=300]-YOLO11x-DOTAv1": "P",
+  "LR[K=300]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "P",
+
+  "MLconv[R=5]-YOLO11x-DOTAv1-23": "<",
+  "MLconv[R=5]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "<",
+  "MLconv[R=5]-YOLO11x-DOTAv1": "<",
+  "MLconv[R=5]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "<",
+
+  "MLconv[R=4]-YOLO11x-DOTAv1-23": "1",
+  "MLconv[R=4]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "1",
+  "MLconv[R=4]-YOLO11x-DOTAv1": "1",
+  "MLconv[R=4]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "1",
+
+  "MLconv[R=2]-YOLO11x-DOTAv1-23": "2",
+  "MLconv[R=2]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "2",
+  "MLconv[R=2]-YOLO11x-DOTAv1": "2",
+  "MLconv[R=2]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "2",
+
+  "MLconv[R=1]-YOLO11x-DOTAv1-23": ">",
+  "MLconv[R=1]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": ">",
+  "MLconv[R=1]-YOLO11x-DOTAv1 - metrics/mAP50(B)": ">",
+  "MLconv[R=1]-YOLO11x-DOTAv1": ">",
+
+  "MLconv[R=150]-YOLO11x-DOTAv1 - metrics/mAP50(B)": ">",
+  "MLconv[R=150]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": ">",
+  "MLconv[R=150]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": ">",
+  "MLconv[R=150]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": ">",
+  "MLconv[R=150]-YOLO11x-DOTAv1": ">",
+  "MLconv[R=150]-YOLO11x-DOTAv1-23": ">",
+
+  "MLconv[R=100]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "v",
+  "MLconv[R=100]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "v",
+  "MLconv[R=100]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "v",
+  "MLconv[R=100]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "v",
+  "MLconv[R=100]-YOLO11x-DOTAv1": "v",
+  "MLconv[R=100]-YOLO11x-DOTAv1-23": "v",
+
+  "MLconv[R=50]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "s",
+  "MLconv[R=50]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "s",
+  "MLconv[R=50]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "s",
+  "MLconv[R=50]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": ">",
+  "MLconv[R=50]-YOLO11x-DOTAv1": "s",
+  "MLconv[R=50]-YOLO11x-DOTAv1-23": "s",
+
+  "MTL[T=16]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "p",
+  "MTL[T=16]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "p",
+  "MTL[T=16]-YOLO11x-DOTAv1": "p",
+  "MTL[T=16]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "p",
+  "MTL[T=16]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "p",
+  "MTL[T=16]-YOLO11x-DOTAv1-23": "p",
+
+  "MTL[T=24]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "x",
+  "MTL[T=24]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "x",
+  "MTL[T=24]-YOLO11x-DOTAv1": "x",
+  "MTL[T=24]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "x",
+  "MTL[T=24]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "x",
+  "MTL[T=24]-YOLO11x-DOTAv1-23": "x",
+
+  "MTL[T=23]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "+",
+  "MTL[T=23]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "+",
+  "MTL[T=23]-YOLO11x-DOTAv1": "+",
+  "MTL[T=23]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "+",
+  "MTL[T=23]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "+",
+  "MTL[T=23]-YOLO11x-DOTAv1-23": "+",
+
+  "MTL[T=17]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "D",
+  "MTL[T=17]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "D",
+  "MTL[T=17]-YOLO11x-DOTAv1": "D",
+  "MTL[T=17]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "D",
+  "MTL[T=17]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "D",
+  "MTL[T=17]-YOLO11x-DOTAv1-23": "D",
+
+  "MTL[T=30]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "o",
+  "MTL[T=30]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "o",
+  "MTL[T=30]-YOLO11x-DOTAv1": "o",
+  "MTL[T=30]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "o",
+  "MTL[T=30]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "o",
+  "MTL[T=30]-YOLO11x-DOTAv1-23": "o",
+
+  "MTL[T=36]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "d",
+  "MTL[T=36]-YOLO11x-DOTAv1 - metrics/mAP50-95(B)": "d",
+  "MTL[T=36]-YOLO11x-DOTAv1": "d",
+  "MTL[T=36]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "d",
+  "MTL[T=36]-YOLO11x-DOTAv1-23 - metrics/mAP50-95(B)": "d",
+  "MTL[T=36]-YOLO11x-DOTAv1-23": "d",
+
+  "MTL[T=60]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "o",
+  "MTL[T=60]-YOLO11x-DOTAv1": "o",
+  "MTL[T=60]-YOLO11x-DOTAv1-23": "o",
+  "MTL[T=60]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "o",
+
+  "MTL[T=61]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "X",
+  "MTL[T=61]-YOLO11x-DOTAv1": "X",
+  "MTL[T=61]-YOLO11x-DOTAv1-23": "X",
+  "MTL[T=61]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "X",
+
+  "LR-MTL[T=16,lambda=0.3]-YOLO11x-DOTAv1": ".",
+  "LR-MTL[T=16,lambda=0.3]-YOLO11x-DOTAv1 - metrics/mAP50(B)": ".",
+
+  "LR-MTL[T=16,lambda=0.3]-YOLO11x-DOTAv1-23": ".",
+  "LR-MTL[T=16,lambda=0.3]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": ".",
+
+  "LR-MTL[T=16,lambda=0.4]-YOLO11x-DOTAv1": "X",
+  "LR-MTL[T=16,lambda=0.4]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "X",
+
+  "LR-MTL[T=16,lambda=0.4]-YOLO11x-DOTAv1-23": "X",
+  "LR-MTL[T=16,lambda=0.4]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "X",
+
+  "LR-MTL[T=23,lambda=0.15]-YOLO11x-DOTAv1": "|",
+  "LR-MTL[T=23,lambda=0.15]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "|",
+
+  "LR-MTL[T=23,lambda=0.15]-YOLO11x-DOTAv1-23": "|",
+  "LR-MTL[T=23,lambda=0.15]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "|",
+
+  "LR-MTL[T=23,lambda=0.8]-YOLO11x-DOTAv1": "_",
+  "LR-MTL[T=23,lambda=0.8]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "_",
+
+  "LR-MTL[T=23,lambda=0.8]-YOLO11x-DOTAv1-23": "_",
+  "LR-MTL[T=23,lambda=0.8]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "_",
+
+  "LR-MTL[T=60,lambda=0.99]-YOLO11x-DOTAv1": "+",
+  "LR-MTL[T=60,lambda=0.99]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "+",
+
+  "LR-MTL[T=60,lambda=0.99]-YOLO11x-DOTAv1-23": "+",
+  "LR-MTL[T=60,lambda=0.99]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "+",
+
+  "LR-MTL[T=60,lambda=0.995]-YOLO11x-DOTAv1": "4",
+  "LR-MTL[T=60,lambda=0.995]-YOLO11x-DOTAv1 - metrics/mAP50(B)": "4",
+
+  "LR-MTL[T=60,lambda=0.995]-YOLO11x-DOTAv1-23": "4",
+  "LR-MTL[T=60,lambda=0.995]-YOLO11x-DOTAv1-23 - metrics/mAP50(B)": "4"
+}
