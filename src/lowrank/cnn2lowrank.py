@@ -16,7 +16,7 @@ def do_cnn2lowrank(
             if isinstance(child, nn.Conv2d):
                 # if child.kernel_size[0] == 1 or child.kernel_size[1] == 1:
                 #     continue
-                print(f"Replacing {full_name} ({child.in_channels},{child.out_channels}, {child.kernel_size}, {child.padding}, {child.stride}) with LR (R = {rank}) layer")
+                # print(f"Replacing {full_name} ({child.in_channels},{child.out_channels}, {child.kernel_size}, {child.padding}, {child.stride}) with LR (R = {rank}) layer")
                 mtl_layer = LowRankConv2d(
                     in_channels=child.in_channels,
                     out_channels=child.out_channels,
