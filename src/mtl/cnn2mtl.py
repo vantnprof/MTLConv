@@ -55,7 +55,7 @@ def do_cnn2mtl(model: nn.Module,
                                                  or any(full_name.startswith(r) for r in replaces)):
                 if child.kernel_size[0] == 1 or child.kernel_size[1] == 1:
                     continue
-                print(f"Replacing {full_name} with MTL layer")
+                # print(f"Replacing {full_name} with MTL layer")
                 mtl_layer = MTL(
                     in_channels=child.in_channels,
                     out_channels=child.out_channels,

@@ -14,7 +14,7 @@ def do_cnn2mlconv(
         for name, child in module.named_children():
             full_name = f"{parent}.{name}" if parent else name
             if isinstance(child, nn.Conv2d) and child.kernel_size[0] > 1 and child.kernel_size[1] > 1:
-                print(f"Replacing {full_name} with MLConv layer (R={rank})")
+                # print(f"Replacing {full_name} with MLConv layer (R={rank})")
                 mtl_layer = MLConv(
                     in_channels=child.in_channels,
                     out_channels=child.out_channels,

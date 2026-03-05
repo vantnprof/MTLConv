@@ -1,8 +1,15 @@
 import argparse
-from ultralytics import YOLO
+from contextlib import contextmanager
+import sys
 import wandb
 import os
 import torch
+
+from evaluation_dotav1 import ensure_ultralytics_patch_shims, register_custom_ultralytics_modules
+
+
+ensure_ultralytics_patch_shims()
+from ultralytics import YOLO
 
 
 def resolve_method(model_config: str) -> str:
@@ -25,7 +32,21 @@ def resolve_method(model_config: str) -> str:
     return "vanilla"
 
 
+@contextmanager
+def temporary_rank_argv(rank: int | None, enabled: bool) -> None:
+    if (not enabled) or rank is None:
+        yield
+        return
+    original_argv = list(sys.argv)
+    sys.argv = original_argv + ["--rank", str(int(rank))]
+    try:
+        yield
+    finally:
+        sys.argv = original_argv
+
+
 def main(args):
+    register_custom_ultralytics_modules()
     method = resolve_method(args.model_config)
 
     print(f"Training on: {args.data}")
@@ -40,7 +61,8 @@ def main(args):
     )
 
     # Load a YOLOv11 model (ensure the YAML is correctly set for this model)
-    model = YOLO(args.model_config, task="detect")
+    with temporary_rank_argv(args.rank, enabled=method in ("lowrank", "mlconv")):
+        model = YOLO(args.model_config, task="detect")
     resume = False    
     if args.weights:
         pretrained_weights = torch.load(args.weights)['model'].state_dict()
@@ -82,6 +104,7 @@ if __name__ == "__main__":
     parser.add_argument("--epochs", type=int, default=300, help="Number of training epochs")
     parser.add_argument("--imgsz", type=int, default=640, help="Input image size")
     parser.add_argument("--batch", type=int, default=8, help="Batch size")
+    parser.add_argument("--rank", type=int, default=None, help="Rank for lowrank/mlconv variants.")
     parser.add_argument("--lr", type=float, default=0.001, help="Learning rate")
     parser.add_argument("--export", action="store_true", help="Whether to export the model to ONNX")
     parser.add_argument("--project", default="MultilinearTransformationLayer", help="Project name to log to Wandb")

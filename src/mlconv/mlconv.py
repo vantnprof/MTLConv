@@ -199,8 +199,13 @@ class MLConv(nn.Module):
         return x_proj
 
     def __repr__(self):
+        if self.is_ml:
+            has_bias = self.bias is not None
+        else:
+            # In 1x1 fallback mode, MLConv delegates to self.impl (nn.Conv2d).
+            has_bias = getattr(self.impl, "bias", None) is not None
         return "MLConv(in_channels={}, out_channels={}, kernel_size={}, stride={}, padding={}, rank={}, bias={})".format(
-            self.in_channels, self.out_channels, self.kernel_size, self.stride, self.padding, self.rank, self.bias is not None
+            self.in_channels, self.out_channels, self.kernel_size, self.stride, self.padding, self.rank, has_bias
         )
 
 

@@ -40,7 +40,7 @@ class MTL(nn.Module):
         self.U3.data = torch.randn(self.out_channels, self.in_channels, dtype=dtype, device=device) * 0.5
 
         self.initialize = True
-        print("MTL initialized with input:", (H, W, C))
+        # print("MTL initialized with input:", (H, W, C))
         # input()
 
     def forward(self, X: torch.Tensor):
