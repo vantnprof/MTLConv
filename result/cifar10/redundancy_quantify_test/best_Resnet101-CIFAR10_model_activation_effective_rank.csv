@@ -1,0 +1,6 @@
+layer_index,layer_name,num_samples,feature_dim,m,activation_effective_rank
+1,conv1.weight,8,16384,8,5.28323763762948
+2,layer1.0.conv1.weight,8,4096,8,5.77681289861351
+3,layer1.0.conv2.weight,8,4096,8,6.267116870354956
+4,layer1.0.conv3.weight,8,16384,8,6.410456093473032
+5,layer1.0.downsample.0.weight,8,16384,8,5.471291784878123

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import matplotlib.pyplot as plt
+import numpy as np
 import torch
 
 from src.resnet.resnet import resnet18, resnet34, resnet50, resnet101, resnet152
@@ -304,6 +305,391 @@ def plot_spectral_profile(
     plt.close()
 
 
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
+
+
+def list_image_paths(image_dir: str) -> List[str]:
+    root = Path(image_dir).expanduser().resolve()
+    if not root.exists():
+        raise FileNotFoundError(f"Image directory does not exist: {root}")
+    if not root.is_dir():
+        raise ValueError(f"Expected a directory of images, got: {root}")
+    files = [p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS]
+    return [str(p) for p in sorted(files)]
+
+
+def read_image_list_file(list_path: str) -> List[str]:
+    list_file = Path(list_path).expanduser().resolve()
+    if not list_file.exists():
+        raise FileNotFoundError(f"Image list file does not exist: {list_file}")
+    base_dir = list_file.parent
+    image_paths: List[str] = []
+    with open(list_file, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            p = Path(line)
+            if not p.is_absolute():
+                p = (base_dir / p).resolve()
+            if p.exists() and p.is_file():
+                image_paths.append(str(p))
+    return image_paths
+
+
+def resolve_data_yaml_path(
+    activation_data: Optional[str],
+    checkpoint_obj: Optional[object],
+    checkpoint_path: str,
+) -> Optional[str]:
+    if activation_data and activation_data.lower().endswith((".yaml", ".yml")):
+        candidate = Path(activation_data).expanduser()
+        if candidate.exists():
+            return str(candidate.resolve())
+        candidate2 = resolve_hint_path(activation_data, checkpoint_path)
+        if candidate2 is not None:
+            return candidate2
+        return None
+
+    train_args = extract_checkpoint_train_args(checkpoint_obj)
+    data_hint = train_args.get("data")
+    if isinstance(data_hint, str):
+        return resolve_hint_path(data_hint, checkpoint_path)
+    return None
+
+
+def resolve_split_entry_paths(
+    split_entry: object,
+    root_dir: Path,
+    yaml_dir: Path,
+) -> List[str]:
+    if split_entry is None:
+        return []
+    entries: List[object]
+    if isinstance(split_entry, list):
+        entries = split_entry
+    else:
+        entries = [split_entry]
+
+    out: List[str] = []
+    for entry in entries:
+        if not isinstance(entry, str):
+            continue
+        p = Path(entry)
+        candidates: List[Path] = []
+        if p.is_absolute():
+            candidates.append(p)
+        else:
+            if str(root_dir):
+                candidates.append((root_dir / p).resolve())
+            candidates.append((yaml_dir / p).resolve())
+            candidates.append((Path.cwd() / p).resolve())
+        resolved = None
+        for candidate in candidates:
+            if candidate.exists():
+                resolved = candidate
+                break
+        if resolved is None:
+            continue
+        if resolved.is_dir():
+            out.extend(list_image_paths(str(resolved)))
+        elif resolved.is_file() and resolved.suffix.lower() == ".txt":
+            out.extend(read_image_list_file(str(resolved)))
+        elif resolved.is_file() and resolved.suffix.lower() in IMAGE_EXTENSIONS:
+            out.append(str(resolved))
+    return out
+
+
+def image_paths_from_yolo_data_yaml(
+    data_yaml_path: str,
+    split: str,
+) -> List[str]:
+    try:
+        import yaml
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError("PyYAML is required to parse YOLO data yaml.") from exc
+
+    yaml_path = Path(data_yaml_path).expanduser().resolve()
+    if not yaml_path.exists():
+        raise FileNotFoundError(f"YOLO data yaml not found: {yaml_path}")
+    with open(yaml_path, "r", encoding="utf-8") as f:
+        data_cfg = yaml.safe_load(f) or {}
+
+    root_entry = data_cfg.get("path")
+    root_dir = Path(root_entry).expanduser() if isinstance(root_entry, str) else Path("")
+    if root_entry and not root_dir.is_absolute():
+        root_dir = (yaml_path.parent / root_dir).resolve()
+    elif root_entry:
+        root_dir = root_dir.resolve()
+
+    split_entry = data_cfg.get(split, None)
+    if split_entry is None:
+        split_entry = data_cfg.get("val", None)
+    return resolve_split_entry_paths(split_entry=split_entry, root_dir=root_dir, yaml_dir=yaml_path.parent)
+
+
+def load_image_as_tensor(
+    image_path: str,
+    imgsz: int,
+    mean: Optional[Tuple[float, float, float]] = None,
+    std: Optional[Tuple[float, float, float]] = None,
+) -> torch.Tensor:
+    try:
+        from PIL import Image
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError("Pillow is required to load activation images.") from exc
+
+    with Image.open(image_path) as img:
+        img = img.convert("RGB")
+        img = img.resize((imgsz, imgsz))
+        arr = np.array(img, dtype=np.float32) / 255.0
+    tensor = torch.from_numpy(arr).permute(2, 0, 1).contiguous()
+    if mean is not None and std is not None:
+        mean_t = torch.tensor(mean, dtype=tensor.dtype).view(3, 1, 1)
+        std_t = torch.tensor(std, dtype=tensor.dtype).view(3, 1, 1)
+        tensor = (tensor - mean_t) / std_t
+    return tensor
+
+
+def build_batches_from_image_paths(
+    image_paths: List[str],
+    max_samples: int,
+    batch_size: int,
+    imgsz: int,
+    mean: Optional[Tuple[float, float, float]] = None,
+    std: Optional[Tuple[float, float, float]] = None,
+) -> List[torch.Tensor]:
+    if max_samples <= 0:
+        return []
+    trimmed_paths = image_paths[:max_samples]
+    batches: List[torch.Tensor] = []
+    current: List[torch.Tensor] = []
+    for path in trimmed_paths:
+        current.append(load_image_as_tensor(path, imgsz=imgsz, mean=mean, std=std))
+        if len(current) == batch_size:
+            batches.append(torch.stack(current, dim=0))
+            current = []
+    if current:
+        batches.append(torch.stack(current, dim=0))
+    return batches
+
+
+def build_cifar10_activation_batches(
+    data_root: str,
+    max_samples: int,
+    batch_size: int,
+    num_workers: int,
+) -> List[torch.Tensor]:
+    try:
+        from torch.utils.data import DataLoader
+        from torchvision import datasets, transforms
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(
+            "torchvision is required for CIFAR10 activation analysis. "
+            "Install torchvision or pass --activation_data as an image directory."
+        ) from exc
+
+    transform = transforms.Compose(
+        [
+            transforms.ToTensor(),
+            transforms.Normalize((0.4914, 0.4822, 0.4465), (0.2023, 0.1994, 0.2010)),
+        ]
+    )
+    dataset = datasets.CIFAR10(root=data_root, train=False, download=True, transform=transform)
+    loader = DataLoader(dataset, batch_size=batch_size, shuffle=False, num_workers=num_workers)
+    batches: List[torch.Tensor] = []
+    seen = 0
+    for images, _ in loader:
+        remaining = max_samples - seen
+        if remaining <= 0:
+            break
+        if images.shape[0] > remaining:
+            images = images[:remaining]
+        batches.append(images.cpu())
+        seen += int(images.shape[0])
+    return batches
+
+
+def infer_activation_imgsz(
+    requested_imgsz: int,
+    resnet_like_layout: bool,
+    checkpoint_obj: Optional[object],
+) -> int:
+    if requested_imgsz > 0:
+        return requested_imgsz
+    if resnet_like_layout:
+        return 32
+    train_args = extract_checkpoint_train_args(checkpoint_obj)
+    imgsz = train_args.get("imgsz")
+    if isinstance(imgsz, int) and imgsz > 0:
+        return imgsz
+    return 640
+
+
+def build_activation_input_batches(
+    checkpoint_path: str,
+    checkpoint_obj: Optional[object],
+    resnet_like_layout: bool,
+    activation_data: Optional[str],
+    activation_split: str,
+    max_samples: int,
+    batch_size: int,
+    num_workers: int,
+    imgsz: int,
+    cifar_data_root: str,
+) -> List[torch.Tensor]:
+    if max_samples <= 0:
+        return []
+    if resnet_like_layout and activation_data is None:
+        return build_cifar10_activation_batches(
+            data_root=cifar_data_root,
+            max_samples=max_samples,
+            batch_size=batch_size,
+            num_workers=num_workers,
+        )
+
+    if activation_data and activation_data.lower().endswith((".yaml", ".yml")):
+        image_paths = image_paths_from_yolo_data_yaml(activation_data, activation_split)
+    elif activation_data and activation_data.lower().endswith(".txt"):
+        image_paths = read_image_list_file(activation_data)
+    elif activation_data:
+        image_paths = list_image_paths(activation_data)
+    else:
+        data_yaml = resolve_data_yaml_path(None, checkpoint_obj, checkpoint_path)
+        if data_yaml is None:
+            raise RuntimeError(
+                "Could not infer activation data source. "
+                "Pass --activation_data (image dir, txt list, or data yaml)."
+            )
+        image_paths = image_paths_from_yolo_data_yaml(data_yaml, activation_split)
+
+    if not image_paths:
+        raise RuntimeError("No activation images found for the requested data source.")
+    mean = (0.4914, 0.4822, 0.4465) if resnet_like_layout else None
+    std = (0.2023, 0.1994, 0.2010) if resnet_like_layout else None
+    return build_batches_from_image_paths(
+        image_paths=image_paths,
+        max_samples=max_samples,
+        batch_size=batch_size,
+        imgsz=imgsz,
+        mean=mean,
+        std=std,
+    )
+
+
+def build_model_for_activation_analysis(
+    checkpoint_path: str,
+    state_dict: OrderedDict,
+    resnet_like_layout: bool,
+    resnet_arch: str,
+    num_classes: int,
+) -> torch.nn.Module:
+    if resnet_like_layout:
+        model = build_resnet_model(resnet_arch, num_classes)
+        model.load_state_dict(state_dict, strict=True)
+        model.eval()
+        return model
+
+    if checkpoint_path.lower().endswith(".pt"):
+        maybe_prepare_ultralytics_runtime(register_modules=True)
+        from ultralytics import YOLO
+
+        yolo_model = YOLO(checkpoint_path, task="detect")
+        yolo_model.model.eval()
+        return yolo_model.model
+
+    raise RuntimeError(
+        "Could not build activation model for this checkpoint. "
+        "Use a ResNet-style .pth or a YOLO .pt checkpoint."
+    )
+
+
+def compute_activation_effective_rank(activation_matrix: torch.Tensor) -> Tuple[float, float, int]:
+    if activation_matrix.ndim != 2:
+        raise ValueError(f"Expected 2D activation matrix, got shape={tuple(activation_matrix.shape)}")
+    m = min(activation_matrix.shape[0], activation_matrix.shape[1])
+    if m == 0:
+        return 0.0, 0.0, 0
+
+    centered = activation_matrix - activation_matrix.mean(dim=0, keepdim=True)
+    singular_values = torch.linalg.svdvals(centered)
+    energy = singular_values.pow(2)
+    energy_sum = float(energy.sum().item())
+    if energy_sum <= 0.0:
+        return 0.0, 0.0, m
+    q = energy / energy_sum
+    q = q[q > 0]
+    entropy = float(-(q * torch.log(q)).sum().item())
+    r_eff = math.exp(entropy)
+    r_norm = r_eff / m
+    return r_eff, r_norm, m
+
+
+@torch.no_grad()
+def compute_data_dependent_activation_ranks(
+    model: torch.nn.Module,
+    conv_layer_names: List[str],
+    activation_batches: List[torch.Tensor],
+    max_samples: int,
+    device: torch.device,
+) -> List[Dict[str, object]]:
+    module_dict = dict(model.named_modules())
+    rows: List[Dict[str, object]] = []
+
+    for layer_index, layer_name in enumerate(conv_layer_names, start=1):
+        module = module_dict.get(layer_name, None)
+        if not isinstance(module, torch.nn.Conv2d):
+            continue
+
+        captured: List[torch.Tensor] = []
+        seen = 0
+
+        def hook_fn(_module: torch.nn.Module, _inputs: Tuple[torch.Tensor], output: object) -> None:
+            nonlocal seen
+            tensor_out = output
+            if isinstance(tensor_out, (tuple, list)):
+                if not tensor_out:
+                    return
+                tensor_out = tensor_out[0]
+            if not torch.is_tensor(tensor_out):
+                return
+            flat = tensor_out.detach().to(dtype=torch.float32, device="cpu")
+            if flat.ndim == 1:
+                flat = flat.unsqueeze(0)
+            flat = flat.reshape(flat.shape[0], -1)
+            remaining = max_samples - seen
+            if remaining <= 0:
+                return
+            if flat.shape[0] > remaining:
+                flat = flat[:remaining]
+            captured.append(flat)
+            seen += int(flat.shape[0])
+
+        handle = module.register_forward_hook(hook_fn)
+        for batch in activation_batches:
+            if seen >= max_samples:
+                break
+            _ = model(batch.to(device))
+        handle.remove()
+
+        if not captured:
+            continue
+        activation_matrix = torch.cat(captured, dim=0)
+        r_eff, r_norm, m = compute_activation_effective_rank(activation_matrix)
+        rows.append(
+            {
+                "layer_index": layer_index,
+                "layer_name": f"{layer_name}.weight",
+                "num_samples": int(activation_matrix.shape[0]),
+                "feature_dim": int(activation_matrix.shape[1]),
+                "m": m,
+                "activation_effective_rank": r_eff,
+                "activation_normalized_effective_rank": r_norm,
+            }
+        )
+    return rows
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Quantify convolution layer redundancy using effective rank (supports CNN .pth and YOLO .pt checkpoints)."
@@ -353,6 +739,66 @@ def main() -> None:
         "--skip_spectral_profiles",
         action="store_true",
         help="Skip saving one spectral-profile figure per layer.",
+    )
+    parser.add_argument(
+        "--skip_activation_rank",
+        action="store_true",
+        help="Skip data-dependent activation effective-rank analysis.",
+    )
+    parser.add_argument(
+        "--activation_data",
+        type=str,
+        default=None,
+        help="Activation data source: image directory, txt file of image paths, or YOLO data yaml.",
+    )
+    parser.add_argument(
+        "--activation_split",
+        type=str,
+        default="val",
+        choices=["train", "val", "test"],
+        help="Split to use when --activation_data is a dataset yaml.",
+    )
+    parser.add_argument(
+        "--activation_max_samples",
+        type=int,
+        default=32,
+        help="Maximum number of samples used to build activation matrices.",
+    )
+    parser.add_argument(
+        "--activation_batch_size",
+        type=int,
+        default=8,
+        help="Batch size used for activation extraction.",
+    )
+    parser.add_argument(
+        "--activation_num_workers",
+        type=int,
+        default=2,
+        help="Number of dataloader workers for CIFAR10 activation extraction.",
+    )
+    parser.add_argument(
+        "--activation_imgsz",
+        type=int,
+        default=0,
+        help="Input image size for activation extraction. Use 0 to infer (32 for ResNet, checkpoint imgsz for YOLO).",
+    )
+    parser.add_argument(
+        "--activation_device",
+        type=str,
+        default="cuda" if torch.cuda.is_available() else "cpu",
+        help="Device for activation extraction.",
+    )
+    parser.add_argument(
+        "--activation_max_layers",
+        type=int,
+        default=0,
+        help="Maximum number of conv layers for activation rank analysis (0 means all).",
+    )
+    parser.add_argument(
+        "--activation_cifar_data_root",
+        type=str,
+        default="./data",
+        help="CIFAR10 root directory used when activation data is inferred for ResNet checkpoints.",
     )
     args = parser.parse_args()
 
@@ -545,6 +991,132 @@ def main() -> None:
         print(f"Weight-difference plot: {diff_plot_path}")
         print(f"Normalized-distance CSV: {norm_dist_csv_path}")
         print(f"Normalized-distance plot: {norm_dist_plot_path}")
+
+    activation_eff_csv_path: Optional[str] = None
+    activation_norm_csv_path: Optional[str] = None
+    activation_eff_plot_path: Optional[str] = None
+    activation_norm_plot_path: Optional[str] = None
+    activation_rows: List[Dict[str, object]] = []
+    activation_skipped_reason = ""
+
+    if args.skip_activation_rank:
+        activation_skipped_reason = "disabled by --skip_activation_rank"
+    elif args.activation_max_samples <= 0:
+        activation_skipped_reason = "activation_max_samples <= 0"
+    else:
+        try:
+            activation_imgsz = infer_activation_imgsz(
+                requested_imgsz=args.activation_imgsz,
+                resnet_like_layout=resnet_like_layout,
+                checkpoint_obj=checkpoint_obj,
+            )
+            activation_batches = build_activation_input_batches(
+                checkpoint_path=args.checkpoint,
+                checkpoint_obj=checkpoint_obj,
+                resnet_like_layout=resnet_like_layout,
+                activation_data=args.activation_data,
+                activation_split=args.activation_split,
+                max_samples=args.activation_max_samples,
+                batch_size=args.activation_batch_size,
+                num_workers=args.activation_num_workers,
+                imgsz=activation_imgsz,
+                cifar_data_root=args.activation_cifar_data_root,
+            )
+            if not activation_batches:
+                raise RuntimeError("No activation batches were constructed.")
+
+            activation_model = build_model_for_activation_analysis(
+                checkpoint_path=args.checkpoint,
+                state_dict=state_dict,
+                resnet_like_layout=resnet_like_layout,
+                resnet_arch=args.init_arch.lower(),
+                num_classes=args.num_classes,
+            )
+            activation_device = torch.device(args.activation_device)
+            if activation_device.type == "cuda" and not torch.cuda.is_available():
+                activation_device = torch.device("cpu")
+            activation_model = activation_model.to(activation_device)
+            activation_model.eval()
+
+            conv_layer_names = [name.removesuffix(".weight") for name, _ in conv_weights]
+            if args.activation_max_layers > 0:
+                conv_layer_names = conv_layer_names[: args.activation_max_layers]
+
+            activation_rows = compute_data_dependent_activation_ranks(
+                model=activation_model,
+                conv_layer_names=conv_layer_names,
+                activation_batches=activation_batches,
+                max_samples=args.activation_max_samples,
+                device=activation_device,
+            )
+            if not activation_rows:
+                raise RuntimeError("No activation ranks were computed.")
+
+            activation_eff_csv_path = os.path.join(
+                args.output_dir,
+                f"{model_tag}_activation_effective_rank.csv",
+            )
+            activation_norm_csv_path = os.path.join(
+                args.output_dir,
+                f"{model_tag}_activation_normalized_effective_rank.csv",
+            )
+            write_csv(
+                activation_eff_csv_path,
+                activation_rows,
+                fieldnames=[
+                    "layer_index",
+                    "layer_name",
+                    "num_samples",
+                    "feature_dim",
+                    "m",
+                    "activation_effective_rank",
+                ],
+            )
+            write_csv(
+                activation_norm_csv_path,
+                activation_rows,
+                fieldnames=[
+                    "layer_index",
+                    "layer_name",
+                    "num_samples",
+                    "feature_dim",
+                    "m",
+                    "activation_normalized_effective_rank",
+                ],
+            )
+            activation_eff_plot_path = os.path.join(
+                args.output_dir,
+                f"{model_tag}_activation_effective_rank.png",
+            )
+            activation_norm_plot_path = os.path.join(
+                args.output_dir,
+                f"{model_tag}_activation_normalized_effective_rank.png",
+            )
+            plot_metric(
+                [int(row["layer_index"]) for row in activation_rows],
+                [float(row["activation_effective_rank"]) for row in activation_rows],
+                y_label="Activation effective rank",
+                title="Data-dependent Effective Rank per Convolution Layer",
+                out_path=activation_eff_plot_path,
+            )
+            plot_metric(
+                [int(row["layer_index"]) for row in activation_rows],
+                [float(row["activation_normalized_effective_rank"]) for row in activation_rows],
+                y_label="Activation normalized effective rank",
+                title="Data-dependent Normalized Effective Rank per Convolution Layer",
+                out_path=activation_norm_plot_path,
+            )
+        except Exception as exc:  # noqa: BLE001
+            activation_skipped_reason = str(exc)
+
+    if activation_rows:
+        print(f"Activation layers processed: {len(activation_rows)}")
+        print(f"Activation effective-rank CSV: {activation_eff_csv_path}")
+        print(f"Activation normalized effective-rank CSV: {activation_norm_csv_path}")
+        print(f"Activation effective-rank plot: {activation_eff_plot_path}")
+        print(f"Activation normalized effective-rank plot: {activation_norm_plot_path}")
+    else:
+        print(f"Activation rank analysis: skipped ({activation_skipped_reason})")
 
 
 if __name__ == "__main__":

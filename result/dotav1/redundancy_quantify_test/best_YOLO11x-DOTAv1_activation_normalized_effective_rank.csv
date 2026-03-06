@@ -1,0 +1,3 @@
+layer_index,layer_name,num_samples,feature_dim,m,activation_normalized_effective_rank
+1,model.0.conv.weight,2,9830400,2,0.5000271814099703
+2,model.1.conv.weight,2,4915200,2,0.5000003417169441
