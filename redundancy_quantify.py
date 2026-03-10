@@ -202,6 +202,54 @@ def get_conv_weight_dict(state_dict: OrderedDict) -> Dict[str, torch.Tensor]:
     return {name: tensor for name, tensor in get_conv_weights(state_dict)}
 
 
+def compute_conv_parameter_rows(
+    conv_weights: List[Tuple[str, torch.Tensor]],
+    state_dict: OrderedDict,
+) -> List[Dict[str, object]]:
+    rows: List[Dict[str, object]] = []
+    for idx, (weight_name, weight_tensor) in enumerate(conv_weights, start=1):
+        bias_name = f"{weight_name.removesuffix('.weight')}.bias"
+        bias_params = 0
+        if bias_name in state_dict and isinstance(state_dict[bias_name], torch.Tensor):
+            bias_params = int(state_dict[bias_name].numel())
+        weight_params = int(weight_tensor.numel())
+        total_params = weight_params + bias_params
+        rows.append(
+            {
+                "layer_index": idx,
+                "layer_name": weight_name,
+                "weight_params": weight_params,
+                "bias_params": bias_params,
+                "num_parameters": total_params,
+            }
+        )
+    return rows
+
+
+def compute_conv_shape_rows(conv_weights: List[Tuple[str, torch.Tensor]]) -> List[Dict[str, object]]:
+    rows: List[Dict[str, object]] = []
+    for idx, (weight_name, weight_tensor) in enumerate(conv_weights, start=1):
+        cout, cin, kh, kw = [int(x) for x in weight_tensor.shape]
+        matrix_rows = cout
+        matrix_cols = cin * kh * kw
+        m = min(matrix_rows, matrix_cols)
+        rows.append(
+            {
+                "layer_index": idx,
+                "layer_name": weight_name,
+                "cout": cout,
+                "cin": cin,
+                "kh": kh,
+                "kw": kw,
+                "matrix_rows": matrix_rows,
+                "matrix_cols": matrix_cols,
+                "matrix_m": m,
+                "matrix_aspect_ratio_cols_over_rows": float(matrix_cols) / float(max(matrix_rows, 1)),
+            }
+        )
+    return rows
+
+
 def compute_weight_differences(
     trained_conv_weights: List[Tuple[str, torch.Tensor]],
     init_conv_weight_dict: Dict[str, torch.Tensor],
@@ -237,24 +285,41 @@ def compute_weight_differences(
     return rows
 
 
-def compute_spectral_stats(weight: torch.Tensor) -> Tuple[torch.Tensor, float, float, int]:
+def compute_matrix_rank_from_singular_values(
+    singular_values: torch.Tensor,
+    matrix_rows: int,
+    matrix_cols: int,
+) -> int:
+    if singular_values.numel() == 0:
+        return 0
+    smax = float(singular_values.max().item())
+    eps = torch.finfo(singular_values.dtype).eps
+    tol = smax * float(max(matrix_rows, matrix_cols)) * float(eps)
+    return int((singular_values > tol).sum().item())
+
+
+def compute_spectral_stats(weight: torch.Tensor) -> Tuple[torch.Tensor, float, float, int, int, float]:
     # Unfold conv kernel: (Cout, Cin, kh, kw) -> (Cout, Cin*kh*kw)
     matrix = weight.detach().to(dtype=torch.float32, device="cpu").reshape(weight.shape[0], -1)
-    m = min(matrix.shape[0], matrix.shape[1])
+    matrix_rows = int(matrix.shape[0])
+    matrix_cols = int(matrix.shape[1])
+    m = min(matrix_rows, matrix_cols)
     if m == 0:
-        return torch.zeros(0), 0.0, 0.0, 0
+        return torch.zeros(0), 0.0, 0.0, 0, 0, 0.0
 
     singular_values = torch.linalg.svdvals(matrix)
+    matrix_rank = compute_matrix_rank_from_singular_values(singular_values, matrix_rows, matrix_cols)
+    rank_over_m = float(matrix_rank) / float(m)
     singular_sum = float(singular_values.sum().item())
     if singular_sum <= 0.0:
-        return torch.zeros_like(singular_values), 0.0, 0.0, m
+        return torch.zeros_like(singular_values), 0.0, 0.0, m, matrix_rank, rank_over_m
 
     p = singular_values / singular_sum
     p = p[p > 0]
     entropy = float(-(p * torch.log(p)).sum().item())
     r_eff = math.exp(entropy)
     r_norm = r_eff / m
-    return singular_values / singular_sum, r_eff, r_norm, m
+    return singular_values / singular_sum, r_eff, r_norm, m, matrix_rank, rank_over_m
 
 
 def write_csv(path: str, rows: List[Dict[str, object]], fieldnames: List[str]) -> None:
@@ -270,9 +335,57 @@ def plot_metric(
     y_label: str,
     title: str,
     out_path: str,
+    y_scale: str = "linear",
 ) -> None:
     plt.figure(figsize=(12, 5))
     plt.plot(layer_indices, values, marker="o", linewidth=1.5, markersize=3)
+    plt.xlabel("Layer index")
+    plt.ylabel(y_label)
+    plt.title(title)
+    plt.yscale(y_scale)
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(out_path, dpi=200)
+    plt.close()
+
+
+def plot_weight_dimensions(shape_rows: List[Dict[str, object]], out_path: str) -> None:
+    if not shape_rows:
+        return
+    x = [int(row["layer_index"]) for row in shape_rows]
+    cout = [float(row["cout"]) for row in shape_rows]
+    cin = [float(row["cin"]) for row in shape_rows]
+    kh = [float(row["kh"]) for row in shape_rows]
+    kw = [float(row["kw"]) for row in shape_rows]
+
+    plt.figure(figsize=(12, 5))
+    plt.plot(x, cout, marker="o", linewidth=1.5, markersize=2, label="Cout")
+    plt.plot(x, cin, marker="o", linewidth=1.5, markersize=2, label="Cin")
+    plt.plot(x, kh, marker="o", linewidth=1.5, markersize=2, label="kh")
+    plt.plot(x, kw, marker="o", linewidth=1.5, markersize=2, label="kw")
+    plt.xlabel("Layer index")
+    plt.ylabel("Dimension size")
+    plt.title("Convolution Weight Dimensions per Layer")
+    plt.grid(True, alpha=0.3)
+    plt.legend()
+    plt.tight_layout()
+    plt.savefig(out_path, dpi=200)
+    plt.close()
+
+
+def plot_single_weight_dimension(
+    shape_rows: List[Dict[str, object]],
+    key: str,
+    y_label: str,
+    title: str,
+    out_path: str,
+) -> None:
+    if not shape_rows:
+        return
+    x = [int(row["layer_index"]) for row in shape_rows]
+    y = [float(row[key]) for row in shape_rows]
+    plt.figure(figsize=(12, 5))
+    plt.plot(x, y, marker="o", linewidth=1.5, markersize=2)
     plt.xlabel("Layer index")
     plt.ylabel(y_label)
     plt.title(title)
@@ -811,17 +924,108 @@ def main() -> None:
     model_tag = os.path.splitext(os.path.basename(args.checkpoint))[0]
     resnet_like_layout = is_resnet_like_conv_layout(conv_weights)
 
+    shape_rows = compute_conv_shape_rows(conv_weights=conv_weights)
+    shape_csv_path = os.path.join(args.output_dir, f"{model_tag}_layer_weight_shapes.csv")
+    write_csv(
+        shape_csv_path,
+        shape_rows,
+        fieldnames=[
+            "layer_index",
+            "layer_name",
+            "cout",
+            "cin",
+            "kh",
+            "kw",
+            "matrix_rows",
+            "matrix_cols",
+            "matrix_m",
+            "matrix_aspect_ratio_cols_over_rows",
+        ],
+    )
+    shape_plot_path = os.path.join(args.output_dir, f"{model_tag}_layer_weight_dimensions.png")
+    plot_weight_dimensions(shape_rows=shape_rows, out_path=shape_plot_path)
+    kw_plot_path = os.path.join(args.output_dir, f"{model_tag}_layer_kw_only.png")
+    kh_plot_path = os.path.join(args.output_dir, f"{model_tag}_layer_kh_only.png")
+    cin_plot_path = os.path.join(args.output_dir, f"{model_tag}_layer_cin_only.png")
+    cout_plot_path = os.path.join(args.output_dir, f"{model_tag}_layer_cout_only.png")
+    plot_single_weight_dimension(
+        shape_rows=shape_rows,
+        key="kw",
+        y_label="kw",
+        title="Kernel Width (kw) per Convolution Layer",
+        out_path=kw_plot_path,
+    )
+    plot_single_weight_dimension(
+        shape_rows=shape_rows,
+        key="kh",
+        y_label="kh",
+        title="Kernel Height (kh) per Convolution Layer",
+        out_path=kh_plot_path,
+    )
+    plot_single_weight_dimension(
+        shape_rows=shape_rows,
+        key="cin",
+        y_label="Cin",
+        title="Input Channels (Cin) per Convolution Layer",
+        out_path=cin_plot_path,
+    )
+    plot_single_weight_dimension(
+        shape_rows=shape_rows,
+        key="cout",
+        y_label="Cout",
+        title="Output Channels (Cout) per Convolution Layer",
+        out_path=cout_plot_path,
+    )
+
+    param_rows = compute_conv_parameter_rows(conv_weights=conv_weights, state_dict=state_dict)
+    param_csv_path = os.path.join(args.output_dir, f"{model_tag}_layer_num_parameters.csv")
+    write_csv(
+        param_csv_path,
+        param_rows,
+        fieldnames=["layer_index", "layer_name", "weight_params", "bias_params", "num_parameters"],
+    )
+    param_plot_path = os.path.join(args.output_dir, f"{model_tag}_layer_num_parameters.png")
+    plot_metric(
+        [int(row["layer_index"]) for row in param_rows],
+        [float(row["num_parameters"]) for row in param_rows],
+        y_label="Number of parameters",
+        title="Number of Parameters per Convolution Layer",
+        out_path=param_plot_path,
+    )
+
     rows_eff: List[Dict[str, object]] = []
     rows_norm: List[Dict[str, object]] = []
     spectral_profile_paths: List[str] = []
 
     for idx, (name, weight) in enumerate(conv_weights, start=1):
-        normalized_singular_values, r_eff, r_norm, m = compute_spectral_stats(weight)
+        cout, cin, kh, kw = [int(x) for x in weight.shape]
+        matrix_rows = cout
+        matrix_cols = cin * kh * kw
+        matrix_m = min(matrix_rows, matrix_cols)
+        weight_numel = int(weight.numel())
+        (
+            normalized_singular_values,
+            r_eff,
+            r_norm,
+            m,
+            matrix_rank,
+            rank_over_m,
+        ) = compute_spectral_stats(weight)
         rows_eff.append(
             {
                 "layer_index": idx,
                 "layer_name": name,
+                "cout": cout,
+                "cin": cin,
+                "kh": kh,
+                "kw": kw,
+                "weight_numel": weight_numel,
+                "matrix_rows": matrix_rows,
+                "matrix_cols": matrix_cols,
+                "matrix_m": matrix_m,
                 "m": m,
+                "matrix_rank": matrix_rank,
+                "matrix_rank_over_m": rank_over_m,
                 "effective_rank": r_eff,
             }
         )
@@ -829,7 +1033,17 @@ def main() -> None:
             {
                 "layer_index": idx,
                 "layer_name": name,
+                "cout": cout,
+                "cin": cin,
+                "kh": kh,
+                "kw": kw,
+                "weight_numel": weight_numel,
+                "matrix_rows": matrix_rows,
+                "matrix_cols": matrix_cols,
+                "matrix_m": matrix_m,
                 "m": m,
+                "matrix_rank": matrix_rank,
+                "matrix_rank_over_m": rank_over_m,
                 "normalized_effective_rank": r_norm,
             }
         )
@@ -856,12 +1070,42 @@ def main() -> None:
     write_csv(
         eff_csv_path,
         rows_eff,
-        fieldnames=["layer_index", "layer_name", "m", "effective_rank"],
+        fieldnames=[
+            "layer_index",
+            "layer_name",
+            "cout",
+            "cin",
+            "kh",
+            "kw",
+            "weight_numel",
+            "matrix_rows",
+            "matrix_cols",
+            "matrix_m",
+            "m",
+            "matrix_rank",
+            "matrix_rank_over_m",
+            "effective_rank",
+        ],
     )
     write_csv(
         norm_csv_path,
         rows_norm,
-        fieldnames=["layer_index", "layer_name", "m", "normalized_effective_rank"],
+        fieldnames=[
+            "layer_index",
+            "layer_name",
+            "cout",
+            "cin",
+            "kh",
+            "kw",
+            "weight_numel",
+            "matrix_rows",
+            "matrix_cols",
+            "matrix_m",
+            "m",
+            "matrix_rank",
+            "matrix_rank_over_m",
+            "normalized_effective_rank",
+        ],
     )
 
     layer_indices = [row["layer_index"] for row in rows_eff]
@@ -885,10 +1129,88 @@ def main() -> None:
         out_path=norm_plot_path,
     )
 
+    # Requested figure set (Fig 1..10)
+    fig1_path = os.path.join(args.output_dir, f"{model_tag}_fig1_cout.png")
+    fig2_path = os.path.join(args.output_dir, f"{model_tag}_fig2_cin.png")
+    fig3_path = os.path.join(args.output_dir, f"{model_tag}_fig3_kh.png")
+    fig4_path = os.path.join(args.output_dir, f"{model_tag}_fig4_kw.png")
+    fig5_path = os.path.join(args.output_dir, f"{model_tag}_fig5_cout_cin_kh_kw_product.png")
+    fig6_path = os.path.join(args.output_dir, f"{model_tag}_fig6_matrix_rank.png")
+    fig7_path = os.path.join(args.output_dir, f"{model_tag}_fig7_effective_rank.png")
+    fig8_path = os.path.join(args.output_dir, f"{model_tag}_fig8_rank_over_min_dim.png")
+    fig10_path = os.path.join(args.output_dir, f"{model_tag}_fig10_num_weights_log_scale.png")
+    fig9_path: Optional[str] = None
+
+    plot_metric(
+        layer_indices,
+        [float(row["cout"]) for row in rows_eff],
+        y_label="Cout",
+        title="Fig 1: Cout per Layer",
+        out_path=fig1_path,
+    )
+    plot_metric(
+        layer_indices,
+        [float(row["cin"]) for row in rows_eff],
+        y_label="Cin",
+        title="Fig 2: Cin per Layer",
+        out_path=fig2_path,
+    )
+    plot_metric(
+        layer_indices,
+        [float(row["kh"]) for row in rows_eff],
+        y_label="kh",
+        title="Fig 3: kh per Layer",
+        out_path=fig3_path,
+    )
+    plot_metric(
+        layer_indices,
+        [float(row["kw"]) for row in rows_eff],
+        y_label="kw",
+        title="Fig 4: kw per Layer",
+        out_path=fig4_path,
+    )
+    plot_metric(
+        layer_indices,
+        [float(row["weight_numel"]) for row in rows_eff],
+        y_label="Cout*Cin*kh*kw",
+        title="Fig 5: Weight Tensor Size per Layer",
+        out_path=fig5_path,
+    )
+    plot_metric(
+        layer_indices,
+        [float(row["matrix_rank"]) for row in rows_eff],
+        y_label="Rank",
+        title="Fig 6: Rank of (Cout x Cin*kh*kw) Matrix",
+        out_path=fig6_path,
+    )
+    plot_metric(
+        layer_indices,
+        [float(row["effective_rank"]) for row in rows_eff],
+        y_label="Effective rank",
+        title="Fig 7: Effective Rank of (Cout x Cin*kh*kw) Matrix",
+        out_path=fig7_path,
+    )
+    plot_metric(
+        layer_indices,
+        [float(row["matrix_rank_over_m"]) for row in rows_eff],
+        y_label="rank / min(Cout, Cin*kh*kw)",
+        title="Fig 8: Normalized Matrix Rank per Layer",
+        out_path=fig8_path,
+    )
+    plot_metric(
+        layer_indices,
+        [float(row["weight_numel"]) for row in rows_eff],
+        y_label="#weights (log scale)",
+        title="Fig 10: Number of Weights per Layer (Log Scale)",
+        out_path=fig10_path,
+        y_scale="log",
+    )
+
     diff_csv_path: Optional[str] = None
     diff_plot_path: Optional[str] = None
     norm_dist_csv_path: Optional[str] = None
     norm_dist_plot_path: Optional[str] = None
+    diff_rows: List[Dict[str, object]] = []
     init_source = "skipped"
     auto_skipped_weight_difference = False
     auto_skip_reason = ""
@@ -966,13 +1288,38 @@ def main() -> None:
                 title="Per-Layer Normalized Distance",
                 out_path=norm_dist_plot_path,
             )
+            fig9_path = os.path.join(args.output_dir, f"{model_tag}_fig9_norm_diff_over_num_weights.png")
+            plot_metric(
+                [int(row["layer_index"]) for row in diff_rows],
+                [float(row["normalized_distance"]) for row in diff_rows],
+                y_label="||W_init - W_final|| / #weights",
+                title="Fig 9: Weight Distance Normalized by Number of Weights",
+                out_path=fig9_path,
+            )
 
     print(f"Checkpoint: {args.checkpoint}")
     print(f"Detected convolution layers: {len(conv_weights)}")
+    print(f"Layer-shape CSV: {shape_csv_path}")
+    print(f"Layer-dimensions plot: {shape_plot_path}")
+    print(f"kw-only plot: {kw_plot_path}")
+    print(f"kh-only plot: {kh_plot_path}")
+    print(f"Cin-only plot: {cin_plot_path}")
+    print(f"Cout-only plot: {cout_plot_path}")
+    print(f"Layer-parameter CSV: {param_csv_path}")
+    print(f"Layer-parameter plot: {param_plot_path}")
     print(f"Effective-rank CSV: {eff_csv_path}")
     print(f"Normalized effective-rank CSV: {norm_csv_path}")
     print(f"Effective-rank plot: {eff_plot_path}")
     print(f"Normalized effective-rank plot: {norm_plot_path}")
+    print(f"Fig 1 (Cout): {fig1_path}")
+    print(f"Fig 2 (Cin): {fig2_path}")
+    print(f"Fig 3 (kh): {fig3_path}")
+    print(f"Fig 4 (kw): {fig4_path}")
+    print(f"Fig 5 (Cout*Cin*kh*kw): {fig5_path}")
+    print(f"Fig 6 (matrix rank): {fig6_path}")
+    print(f"Fig 7 (effective rank): {fig7_path}")
+    print(f"Fig 8 (rank/min-dim): {fig8_path}")
+    print(f"Fig 10 (#weights, log scale): {fig10_path}")
     if args.skip_spectral_profiles:
         print("Spectral-profile figures: skipped")
     else:
@@ -985,12 +1332,14 @@ def main() -> None:
         print("Weight-difference analysis: auto-skipped (provide --init_checkpoint to enable)")
         if auto_skip_reason:
             print(f"Auto-skip reason: {auto_skip_reason}")
+        print("Fig 9: skipped")
     else:
         print(f"Initialization source: {init_source}")
         print(f"Weight-difference CSV: {diff_csv_path}")
         print(f"Weight-difference plot: {diff_plot_path}")
         print(f"Normalized-distance CSV: {norm_dist_csv_path}")
         print(f"Normalized-distance plot: {norm_dist_plot_path}")
+        print(f"Fig 9 (||init-final||/#weights): {fig9_path}")
 
     activation_eff_csv_path: Optional[str] = None
     activation_norm_csv_path: Optional[str] = None
