@@ -3,19 +3,29 @@ import torch
 import torch.nn as nn
 from torchvision import models
 from src.lowrank.lowrank import LowRankConv2d
+from typing import List, Optional
 
 
 def do_cnn2lowrank(
     model: nn.Module,
     rank: int,
+    replaces: Optional[List[str]] = None,
+    skip_1x1_replacement: bool = False,
 ) -> nn.Module:
+    if replaces is None:
+        replaces = ["all"]
+
     parent = ""
     def replace_conv_with_lowrank(module, parent=''):
         for name, child in module.named_children():
             full_name = f"{parent}.{name}" if parent else name
-            if isinstance(child, nn.Conv2d):
-                # if child.kernel_size[0] == 1 or child.kernel_size[1] == 1:
-                #     continue
+            if isinstance(child, nn.Conv2d) and (
+                'all' in replaces
+                or full_name in replaces
+                or any(full_name.startswith(r) for r in replaces)
+            ):
+                if skip_1x1_replacement and child.kernel_size == (1, 1):
+                    continue
                 # print(f"Replacing {full_name} ({child.in_channels},{child.out_channels}, {child.kernel_size}, {child.padding}, {child.stride}) with LR (R = {rank}) layer")
                 mtl_layer = LowRankConv2d(
                     in_channels=child.in_channels,

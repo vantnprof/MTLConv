@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 from torchvision import models
-from typing import List
+from typing import List, Optional
 from src.mtl.mtl import MTL
 from typing import Tuple
 import torch.nn.functional as F
@@ -33,8 +33,10 @@ import torch.nn.functional as F
 
 # This function works but not really the ideal one, need to improve to work with all model_name
 
-def do_cnn2mtl(model: nn.Module, 
-            replaces: List[str]=['all'], 
+def do_cnn2mtl(
+            model: nn.Module,
+            replaces: Optional[List[str]] = None,
+            skip_1x1_replacement: bool = False,
     ):
     """
     Converts a CNN model (e.g., ResNet18) to an MLConv version by replacing all Conv2d layers with MLConv layers.
@@ -47,13 +49,16 @@ def do_cnn2mtl(model: nn.Module,
     Returns:
         nn.Module: The modified model with MLConv layers.
     """    
+    if replaces is None:
+        replaces = ['all']
+
     parent = ""
     def replace_conv_with_mtl(module, parent=''):
         for name, child in module.named_children():
             full_name = f"{parent}.{name}" if parent else name
             if isinstance(child, nn.Conv2d) and ('all' in replaces or full_name in replaces
                                                  or any(full_name.startswith(r) for r in replaces)):
-                if child.kernel_size[0] == 1 or child.kernel_size[1] == 1:
+                if skip_1x1_replacement and child.kernel_size == (1, 1):
                     continue
                 # print(f"Replacing {full_name} with MTL layer")
                 mtl_layer = MTL(

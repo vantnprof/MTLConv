@@ -322,6 +322,13 @@ def compute_spectral_stats(weight: torch.Tensor) -> Tuple[torch.Tensor, float, f
     return singular_values / singular_sum, r_eff, r_norm, m, matrix_rank, rank_over_m
 
 
+def find_layers_below_rank_over_min_dim_threshold(
+    rows: List[Dict[str, object]],
+    threshold: float,
+) -> List[Dict[str, object]]:
+    return [row for row in rows if float(row["matrix_rank_over_m"]) < threshold]
+
+
 def write_csv(path: str, rows: List[Dict[str, object]], fieldnames: List[str]) -> None:
     with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
@@ -913,7 +920,18 @@ def main() -> None:
         default="./data",
         help="CIFAR10 root directory used when activation data is inferred for ResNet checkpoints.",
     )
+    parser.add_argument(
+        "--rank_over_min_dim_threshold",
+        type=float,
+        default=None,
+        help=(
+            "Optional threshold for rank/min-dim. "
+            "Prints layers where rank/min-dim < threshold."
+        ),
+    )
     args = parser.parse_args()
+    if args.rank_over_min_dim_threshold is not None and not (0.0 <= args.rank_over_min_dim_threshold <= 1.0):
+        raise ValueError("--rank_over_min_dim_threshold must be in the range [0, 1].")
 
     os.makedirs(args.output_dir, exist_ok=True)
 
@@ -1206,6 +1224,13 @@ def main() -> None:
         y_scale="log",
     )
 
+    low_rank_layers: List[Dict[str, object]] = []
+    if args.rank_over_min_dim_threshold is not None:
+        low_rank_layers = find_layers_below_rank_over_min_dim_threshold(
+            rows=rows_eff,
+            threshold=args.rank_over_min_dim_threshold,
+        )
+
     diff_csv_path: Optional[str] = None
     diff_plot_path: Optional[str] = None
     norm_dist_csv_path: Optional[str] = None
@@ -1320,6 +1345,19 @@ def main() -> None:
     print(f"Fig 7 (effective rank): {fig7_path}")
     print(f"Fig 8 (rank/min-dim): {fig8_path}")
     print(f"Fig 10 (#weights, log scale): {fig10_path}")
+    if args.rank_over_min_dim_threshold is not None:
+        threshold = args.rank_over_min_dim_threshold
+        print(f"Rank/min-dim threshold: {threshold}")
+        if low_rank_layers:
+            print(f"Layers with rank/min-dim < {threshold}: {len(low_rank_layers)}")
+            for row in low_rank_layers:
+                print(
+                    f"  - layer_index={int(row['layer_index'])}, "
+                    f"layer_name={row['layer_name']}, "
+                    f"rank_over_min_dim={float(row['matrix_rank_over_m']):.6f}"
+                )
+        else:
+            print(f"No layers with rank/min-dim < {threshold}")
     if args.skip_spectral_profiles:
         print("Spectral-profile figures: skipped")
     else:

@@ -1,0 +1,21 @@
+# Mar 11, 2026
+- Running: MTL[thr=0.2]-ResNet101-CIFAR10 (replace conv layers with rank/min(Cout, Cin*h*w) < 0.2 by MTL)
+    + #params: 29938134
+- Running MTL[thr=0.4,skip1x1]-ResNet101-CIFAR10 (still replace conv layers with rank/min(Cout, Cin*h*w) < 0.4 by MTL but skip 1x1 conv layers)
+    + #params: 27840722
+
+
+# Mar 11, 2026
+
+- Results on ResNet101-CIFAR10 using threshold on rank/min(Cout, Cin*h*w)
+- Threshold = 0.4 -> replace conv layer where  rank/min(Cout, Cin*h*w) < 0.4 by MTL
+- Compute rank for each conv layer by loading the checkpoint checkpoints/cifar10/best_Resnet101-CIFAR10_model.pth
+- Results:
+  - checkpoints/cifar10/best_Resnet101-CIFAR10_model.pth: 86.07% val acc | 42520650 #params
+  - checkpoints/cifar10/best_MTL-thr0.4-2GPU_model.pth:   64.42% val acc | 27840992 #params
+- Obvservation:
+  - Parameter reduction (42520650 - 27840992)/42520650 = 34.52 %
+  - Accuracy drop (86.07 - 64.42)/86.07 = 25.08 %
+- Compare to previous approach, i.e., MTL[T=42] (replace last 42 conv layers by MTL):
+  - Parameter reduction (42520650 - 30462328)/42520650 = 28.39 %
+  - Accuracy increase (87.3 - 86.07)/86.07 = 1.51 %

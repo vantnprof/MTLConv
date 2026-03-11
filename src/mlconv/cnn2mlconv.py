@@ -2,18 +2,32 @@ import torch
 import torch.nn as nn
 from torchvision import models
 from src.mlconv.mlconv import MLConv
-from typing import List
+from typing import List, Optional
 
 
 def do_cnn2mlconv(
         model: nn.Module, 
         rank: int=1,
+        replaces: Optional[List[str]] = None,
+        skip_1x1_replacement: bool = False,
     ):
+    if replaces is None:
+        replaces = ["all"]
+
     parent = ""
     def replace_conv_with_mlconv(module, parent=''):
         for name, child in module.named_children():
             full_name = f"{parent}.{name}" if parent else name
-            if isinstance(child, nn.Conv2d) and child.kernel_size[0] > 1 and child.kernel_size[1] > 1:
+            if (
+                isinstance(child, nn.Conv2d)
+                and (
+                    'all' in replaces
+                    or full_name in replaces
+                    or any(full_name.startswith(r) for r in replaces)
+                )
+            ):
+                if skip_1x1_replacement and child.kernel_size == (1, 1):
+                    continue
                 # print(f"Replacing {full_name} with MLConv layer (R={rank})")
                 mtl_layer = MLConv(
                     in_channels=child.in_channels,
