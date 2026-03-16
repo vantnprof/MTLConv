@@ -1,9 +1,13 @@
-# Mar 11, 2026
+# Mar 16, 2026
+- Running: MTL[thr=0.2]-ResNet101-CIFAR10
+
+# Mar 12, 2026
 - Running: MTL[thr=0.2]-ResNet101-CIFAR10 (replace conv layers with rank/min(Cout, Cin*h*w) < 0.2 by MTL)
     + #params: 29938134
+    + val acc: 63.17%
 - Running MTL[thr=0.4,skip1x1]-ResNet101-CIFAR10 (still replace conv layers with rank/min(Cout, Cin*h*w) < 0.4 by MTL but skip 1x1 conv layers)
     + #params: 27840722
-
+    + val acc: 86.83%
 
 # Mar 11, 2026
 

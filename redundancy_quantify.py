@@ -14,6 +14,31 @@ import torch
 from src.resnet.resnet import resnet18, resnet34, resnet50, resnet101, resnet152
 
 
+RANK_DIAGNOSTICS_FIELDNAMES = [
+    "layer_index",
+    "layer_name",
+    "matrix_rows",
+    "matrix_cols",
+    "matrix_m",
+    "svd_dtype",
+    "smax",
+    "smin",
+    "min_positive_singular",
+    "tol",
+    "tol_over_smax",
+    "smin_over_tol",
+    "matrix_rank",
+    "matrix_rank_over_m",
+    "matrix_rank_strict_positive",
+    "matrix_rank_strict_over_m",
+    "rank_gap_strict_minus_tol",
+    "sv_count_total",
+    "sv_count_below_or_equal_tol",
+    "sv_count_positive_below_or_equal_tol",
+    "sv_count_exact_zero",
+]
+
+
 def extract_state_dict(ckpt_obj: object) -> OrderedDict:
     if isinstance(ckpt_obj, OrderedDict):
         return ckpt_obj
@@ -285,6 +310,82 @@ def compute_weight_differences(
     return rows
 
 
+def compute_rank_over_min_dim_rows_for_reference(
+    trained_conv_weights: List[Tuple[str, torch.Tensor]],
+    reference_conv_weight_dict: Dict[str, torch.Tensor],
+) -> List[Dict[str, object]]:
+    rank_diag_rows = compute_rank_diagnostics_rows_for_reference(
+        trained_conv_weights=trained_conv_weights,
+        reference_conv_weight_dict=reference_conv_weight_dict,
+    )
+    rows: List[Dict[str, object]] = []
+    for row in rank_diag_rows:
+        rows.append(
+            {
+                "layer_index": int(row["layer_index"]),
+                "layer_name": row["layer_name"],
+                "matrix_rank": int(row["matrix_rank"]),
+                "matrix_rank_over_m": float(row["matrix_rank_over_m"]),
+            }
+        )
+    return rows
+
+
+def compute_rank_diagnostics_rows_for_reference(
+    trained_conv_weights: List[Tuple[str, torch.Tensor]],
+    reference_conv_weight_dict: Dict[str, torch.Tensor],
+) -> List[Dict[str, object]]:
+    rows: List[Dict[str, object]] = []
+    for idx, (name, trained_weight) in enumerate(trained_conv_weights, start=1):
+        if name not in reference_conv_weight_dict:
+            raise ValueError(f"Layer '{name}' not found in reference weights.")
+        reference_weight = reference_conv_weight_dict[name]
+        if trained_weight.shape != reference_weight.shape:
+            raise ValueError(
+                f"Shape mismatch for layer '{name}': "
+                f"trained={tuple(trained_weight.shape)} reference={tuple(reference_weight.shape)}"
+            )
+        (
+            _,
+            _,
+            _,
+            _,
+            _,
+            _,
+            rank_diag,
+        ) = compute_spectral_stats_and_diagnostics(reference_weight)
+        rows.append(build_rank_diagnostics_row(layer_index=idx, layer_name=name, rank_diag=rank_diag))
+    return rows
+
+
+def build_rank_diagnostics_row(
+    layer_index: int,
+    layer_name: str,
+    rank_diag: Dict[str, object],
+) -> Dict[str, object]:
+    row = {
+        "layer_index": layer_index,
+        "layer_name": layer_name,
+    }
+    for key in RANK_DIAGNOSTICS_FIELDNAMES:
+        if key in {"layer_index", "layer_name"}:
+            continue
+        row[key] = rank_diag[key]
+    return row
+
+
+def compute_matrix_rank_tolerance(
+    singular_values: torch.Tensor,
+    matrix_rows: int,
+    matrix_cols: int,
+) -> float:
+    if singular_values.numel() == 0:
+        return 0.0
+    smax = float(singular_values.max().item())
+    eps = torch.finfo(singular_values.dtype).eps
+    return smax * float(max(matrix_rows, matrix_cols)) * float(eps)
+
+
 def compute_matrix_rank_from_singular_values(
     singular_values: torch.Tensor,
     matrix_rows: int,
@@ -292,34 +393,164 @@ def compute_matrix_rank_from_singular_values(
 ) -> int:
     if singular_values.numel() == 0:
         return 0
-    smax = float(singular_values.max().item())
-    eps = torch.finfo(singular_values.dtype).eps
-    tol = smax * float(max(matrix_rows, matrix_cols)) * float(eps)
+    tol = compute_matrix_rank_tolerance(singular_values, matrix_rows, matrix_cols)
     return int((singular_values > tol).sum().item())
 
 
-def compute_spectral_stats(weight: torch.Tensor) -> Tuple[torch.Tensor, float, float, int, int, float]:
+def compute_rank_diagnostics_from_singular_values(
+    singular_values: torch.Tensor,
+    matrix_rows: int,
+    matrix_cols: int,
+) -> Dict[str, object]:
+    m = min(matrix_rows, matrix_cols)
+    total_count = int(singular_values.numel())
+    if total_count == 0 or m == 0:
+        return {
+            "matrix_rows": matrix_rows,
+            "matrix_cols": matrix_cols,
+            "matrix_m": m,
+            "svd_dtype": str(singular_values.dtype),
+            "smax": 0.0,
+            "smin": 0.0,
+            "min_positive_singular": 0.0,
+            "tol": 0.0,
+            "tol_over_smax": 0.0,
+            "smin_over_tol": 0.0,
+            "matrix_rank": 0,
+            "matrix_rank_over_m": 0.0,
+            "matrix_rank_strict_positive": 0,
+            "matrix_rank_strict_over_m": 0.0,
+            "rank_gap_strict_minus_tol": 0,
+            "sv_count_total": total_count,
+            "sv_count_below_or_equal_tol": total_count,
+            "sv_count_positive_below_or_equal_tol": 0,
+            "sv_count_exact_zero": total_count,
+        }
+
+    tol = compute_matrix_rank_tolerance(singular_values, matrix_rows, matrix_cols)
+    positive_mask = singular_values > 0
+    strict_rank = int(positive_mask.sum().item())
+    tol_rank = int((singular_values > tol).sum().item())
+    smax = float(singular_values.max().item())
+    smin = float(singular_values.min().item())
+    positive_values = singular_values[positive_mask]
+    min_positive_singular = float(positive_values.min().item()) if positive_values.numel() > 0 else 0.0
+    count_leq_tol = int((singular_values <= tol).sum().item())
+    count_pos_leq_tol = int(((singular_values > 0) & (singular_values <= tol)).sum().item())
+    count_eq_zero = int((singular_values == 0).sum().item())
+    tol_over_smax = tol / smax if smax > 0.0 else 0.0
+    smin_over_tol = smin / tol if tol > 0.0 else 0.0
+    return {
+        "matrix_rows": matrix_rows,
+        "matrix_cols": matrix_cols,
+        "matrix_m": m,
+        "svd_dtype": str(singular_values.dtype),
+        "smax": smax,
+        "smin": smin,
+        "min_positive_singular": min_positive_singular,
+        "tol": tol,
+        "tol_over_smax": tol_over_smax,
+        "smin_over_tol": smin_over_tol,
+        "matrix_rank": tol_rank,
+        "matrix_rank_over_m": float(tol_rank) / float(m),
+        "matrix_rank_strict_positive": strict_rank,
+        "matrix_rank_strict_over_m": float(strict_rank) / float(m),
+        "rank_gap_strict_minus_tol": strict_rank - tol_rank,
+        "sv_count_total": total_count,
+        "sv_count_below_or_equal_tol": count_leq_tol,
+        "sv_count_positive_below_or_equal_tol": count_pos_leq_tol,
+        "sv_count_exact_zero": count_eq_zero,
+    }
+
+
+def compute_spectral_stats_and_diagnostics(
+    weight: torch.Tensor,
+) -> Tuple[torch.Tensor, float, float, int, int, float, Dict[str, object]]:
     # Unfold conv kernel: (Cout, Cin, kh, kw) -> (Cout, Cin*kh*kw)
     matrix = weight.detach().to(dtype=torch.float32, device="cpu").reshape(weight.shape[0], -1)
     matrix_rows = int(matrix.shape[0])
     matrix_cols = int(matrix.shape[1])
     m = min(matrix_rows, matrix_cols)
     if m == 0:
-        return torch.zeros(0), 0.0, 0.0, 0, 0, 0.0
+        rank_diag = compute_rank_diagnostics_from_singular_values(
+            singular_values=torch.zeros(0, dtype=matrix.dtype),
+            matrix_rows=matrix_rows,
+            matrix_cols=matrix_cols,
+        )
+        return torch.zeros(0), 0.0, 0.0, 0, 0, 0.0, rank_diag
 
     singular_values = torch.linalg.svdvals(matrix)
-    matrix_rank = compute_matrix_rank_from_singular_values(singular_values, matrix_rows, matrix_cols)
-    rank_over_m = float(matrix_rank) / float(m)
+    rank_diag = compute_rank_diagnostics_from_singular_values(
+        singular_values=singular_values,
+        matrix_rows=matrix_rows,
+        matrix_cols=matrix_cols,
+    )
+    matrix_rank = int(rank_diag["matrix_rank"])
+    rank_over_m = float(rank_diag["matrix_rank_over_m"])
     singular_sum = float(singular_values.sum().item())
     if singular_sum <= 0.0:
-        return torch.zeros_like(singular_values), 0.0, 0.0, m, matrix_rank, rank_over_m
+        return torch.zeros_like(singular_values), 0.0, 0.0, m, matrix_rank, rank_over_m, rank_diag
 
     p = singular_values / singular_sum
     p = p[p > 0]
     entropy = float(-(p * torch.log(p)).sum().item())
     r_eff = math.exp(entropy)
     r_norm = r_eff / m
-    return singular_values / singular_sum, r_eff, r_norm, m, matrix_rank, rank_over_m
+    return singular_values / singular_sum, r_eff, r_norm, m, matrix_rank, rank_over_m, rank_diag
+
+
+def compute_spectral_stats(weight: torch.Tensor) -> Tuple[torch.Tensor, float, float, int, int, float]:
+    (
+        normalized_singular_values,
+        r_eff,
+        r_norm,
+        m,
+        matrix_rank,
+        rank_over_m,
+        _,
+    ) = compute_spectral_stats_and_diagnostics(weight)
+    return normalized_singular_values, r_eff, r_norm, m, matrix_rank, rank_over_m
+
+
+def print_rank_diagnostics_summary(rows: List[Dict[str, object]], label: str) -> None:
+    if not rows:
+        print(f"{label} rank diagnostics: no layers found")
+        return
+    total = len(rows)
+    tol_rank_lt_one = sum(1 for row in rows if float(row["matrix_rank_over_m"]) < 1.0)
+    strict_rank_lt_one = sum(1 for row in rows if float(row["matrix_rank_strict_over_m"]) < 1.0)
+    with_gap = sum(1 for row in rows if int(row["rank_gap_strict_minus_tol"]) > 0)
+    with_exact_zero = sum(1 for row in rows if int(row["sv_count_exact_zero"]) > 0)
+    with_pos_below_tol = sum(1 for row in rows if int(row["sv_count_positive_below_or_equal_tol"]) > 0)
+    tol_values = [float(row["tol"]) for row in rows]
+    print(
+        f"{label} rank diagnostics summary: "
+        f"layers={total}, "
+        f"rank/m<1 (tol)={tol_rank_lt_one}, "
+        f"rank/m<1 (strict>0)={strict_rank_lt_one}, "
+        f"strict-vs-tol gap layers={with_gap}, "
+        f"layers with exact-zero SVs={with_exact_zero}, "
+        f"layers with positive SV<=tol={with_pos_below_tol}, "
+        f"tol range=[{min(tol_values):.3e}, {max(tol_values):.3e}]"
+    )
+
+
+def print_layer_tolerances(rows: List[Dict[str, object]], label: str) -> None:
+    if not rows:
+        print(f"{label} per-layer tolerance: no layers found")
+        return
+    print(f"{label} per-layer tolerance (tol) used for numerical rank:")
+    print("  rank definition: count(sigma > tol)")
+    for row in rows:
+        print(
+            f"  - layer_index={int(row['layer_index'])}, "
+            f"layer_name={row['layer_name']}, "
+            f"tol={float(row['tol']):.6e}, "
+            f"smin={float(row['smin']):.6e}, "
+            f"smax={float(row['smax']):.6e}, "
+            f"rank_over_m={float(row['matrix_rank_over_m']):.6f}, "
+            f"strict_rank_over_m={float(row['matrix_rank_strict_over_m']):.6f}"
+        )
 
 
 def find_layers_below_rank_over_min_dim_threshold(
@@ -929,6 +1160,14 @@ def main() -> None:
             "Prints layers where rank/min-dim < threshold."
         ),
     )
+    parser.add_argument(
+        "--print_tol",
+        action="store_true",
+        help=(
+            "Print per-layer numerical rank tolerance (tol) and singular-value range "
+            "for trained/init conv weights."
+        ),
+    )
     args = parser.parse_args()
     if args.rank_over_min_dim_threshold is not None and not (0.0 <= args.rank_over_min_dim_threshold <= 1.0):
         raise ValueError("--rank_over_min_dim_threshold must be in the range [0, 1].")
@@ -1013,6 +1252,7 @@ def main() -> None:
 
     rows_eff: List[Dict[str, object]] = []
     rows_norm: List[Dict[str, object]] = []
+    rank_diag_rows: List[Dict[str, object]] = []
     spectral_profile_paths: List[str] = []
 
     for idx, (name, weight) in enumerate(conv_weights, start=1):
@@ -1028,7 +1268,8 @@ def main() -> None:
             m,
             matrix_rank,
             rank_over_m,
-        ) = compute_spectral_stats(weight)
+            rank_diag,
+        ) = compute_spectral_stats_and_diagnostics(weight)
         rows_eff.append(
             {
                 "layer_index": idx,
@@ -1065,6 +1306,7 @@ def main() -> None:
                 "normalized_effective_rank": r_norm,
             }
         )
+        rank_diag_rows.append(build_rank_diagnostics_row(layer_index=idx, layer_name=name, rank_diag=rank_diag))
 
         if not args.skip_spectral_profiles:
             layer_name_no_weight = name.removesuffix(".weight")
@@ -1085,6 +1327,7 @@ def main() -> None:
 
     eff_csv_path = os.path.join(args.output_dir, f"{model_tag}_effective_rank.csv")
     norm_csv_path = os.path.join(args.output_dir, f"{model_tag}_normalized_effective_rank.csv")
+    rank_diag_csv_path = os.path.join(args.output_dir, f"{model_tag}_rank_diagnostics.csv")
     write_csv(
         eff_csv_path,
         rows_eff,
@@ -1125,6 +1368,11 @@ def main() -> None:
             "normalized_effective_rank",
         ],
     )
+    write_csv(
+        rank_diag_csv_path,
+        rank_diag_rows,
+        fieldnames=RANK_DIAGNOSTICS_FIELDNAMES,
+    )
 
     layer_indices = [row["layer_index"] for row in rows_eff]
     eff_values = [float(row["effective_rank"]) for row in rows_eff]
@@ -1157,6 +1405,8 @@ def main() -> None:
     fig7_path = os.path.join(args.output_dir, f"{model_tag}_fig7_effective_rank.png")
     fig8_path = os.path.join(args.output_dir, f"{model_tag}_fig8_rank_over_min_dim.png")
     fig10_path = os.path.join(args.output_dir, f"{model_tag}_fig10_num_weights_log_scale.png")
+    fig8_init_path: Optional[str] = None
+    fig8_init_csv_path: Optional[str] = None
     fig9_path: Optional[str] = None
 
     plot_metric(
@@ -1236,6 +1486,9 @@ def main() -> None:
     norm_dist_csv_path: Optional[str] = None
     norm_dist_plot_path: Optional[str] = None
     diff_rows: List[Dict[str, object]] = []
+    init_rank_rows: List[Dict[str, object]] = []
+    init_rank_diag_rows: List[Dict[str, object]] = []
+    init_rank_diag_csv_path: Optional[str] = None
     init_source = "skipped"
     auto_skipped_weight_difference = False
     auto_skip_reason = ""
@@ -1277,6 +1530,39 @@ def main() -> None:
 
         if not auto_skipped_weight_difference:
             init_conv_weight_dict = get_conv_weight_dict(init_state_dict)
+            init_rank_diag_rows = compute_rank_diagnostics_rows_for_reference(
+                trained_conv_weights=conv_weights,
+                reference_conv_weight_dict=init_conv_weight_dict,
+            )
+            init_rank_rows = [
+                {
+                    "layer_index": int(row["layer_index"]),
+                    "layer_name": row["layer_name"],
+                    "matrix_rank": int(row["matrix_rank"]),
+                    "matrix_rank_over_m": float(row["matrix_rank_over_m"]),
+                }
+                for row in init_rank_diag_rows
+            ]
+            fig8_init_csv_path = os.path.join(args.output_dir, f"{model_tag}_init_rank_over_min_dim.csv")
+            write_csv(
+                fig8_init_csv_path,
+                init_rank_rows,
+                fieldnames=["layer_index", "layer_name", "matrix_rank", "matrix_rank_over_m"],
+            )
+            init_rank_diag_csv_path = os.path.join(args.output_dir, f"{model_tag}_init_rank_diagnostics.csv")
+            write_csv(
+                init_rank_diag_csv_path,
+                init_rank_diag_rows,
+                fieldnames=RANK_DIAGNOSTICS_FIELDNAMES,
+            )
+            fig8_init_path = os.path.join(args.output_dir, f"{model_tag}_fig8_rank_over_min_dim_init.png")
+            plot_metric(
+                [int(row["layer_index"]) for row in init_rank_rows],
+                [float(row["matrix_rank_over_m"]) for row in init_rank_rows],
+                y_label="rank / min(Cout, Cin*kh*kw)",
+                title="Fig 8 (Initialization): Normalized Matrix Rank per Layer",
+                out_path=fig8_init_path,
+            )
             diff_rows = compute_weight_differences(conv_weights, init_conv_weight_dict)
             diff_csv_path = os.path.join(args.output_dir, f"{model_tag}_weight_difference.csv")
             write_csv(
@@ -1334,6 +1620,7 @@ def main() -> None:
     print(f"Layer-parameter plot: {param_plot_path}")
     print(f"Effective-rank CSV: {eff_csv_path}")
     print(f"Normalized effective-rank CSV: {norm_csv_path}")
+    print(f"Rank diagnostics CSV: {rank_diag_csv_path}")
     print(f"Effective-rank plot: {eff_plot_path}")
     print(f"Normalized effective-rank plot: {norm_plot_path}")
     print(f"Fig 1 (Cout): {fig1_path}")
@@ -1344,7 +1631,21 @@ def main() -> None:
     print(f"Fig 6 (matrix rank): {fig6_path}")
     print(f"Fig 7 (effective rank): {fig7_path}")
     print(f"Fig 8 (rank/min-dim): {fig8_path}")
+    if fig8_init_path is not None:
+        print(f"Fig 8 (init rank/min-dim): {fig8_init_path}")
+        print(f"Fig 8 (init rank/min-dim) CSV: {fig8_init_csv_path}")
+        print(f"Init rank diagnostics CSV: {init_rank_diag_csv_path}")
+    else:
+        print("Fig 8 (init rank/min-dim): skipped")
+        print("Init rank diagnostics CSV: skipped")
     print(f"Fig 10 (#weights, log scale): {fig10_path}")
+    print_rank_diagnostics_summary(rank_diag_rows, "Trained weights")
+    if init_rank_diag_rows:
+        print_rank_diagnostics_summary(init_rank_diag_rows, "Initialization weights")
+    if args.print_tol:
+        print_layer_tolerances(rank_diag_rows, "Trained weights")
+        if init_rank_diag_rows:
+            print_layer_tolerances(init_rank_diag_rows, "Initialization weights")
     if args.rank_over_min_dim_threshold is not None:
         threshold = args.rank_over_min_dim_threshold
         print(f"Rank/min-dim threshold: {threshold}")
