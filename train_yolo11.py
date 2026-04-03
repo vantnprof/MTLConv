@@ -97,14 +97,29 @@ def is_replaceable_yolo_conv_module(
     return True
 
 
+def list_yolo_head_prefixes(model: nn.Module) -> List[str]:
+    return [
+        module_name
+        for module_name, module in model.named_modules()
+        if module_name and ".modules.head" in module.__class__.__module__
+    ]
+
+
+def is_under_module_prefixes(module_name: str, prefixes: Sequence[str]) -> bool:
+    return any(module_name == prefix or module_name.startswith(f"{prefix}.") for prefix in prefixes)
+
+
 def list_replaceable_yolo_conv_names(
     model: nn.Module,
     skip_1x1_replacement: bool = False,
+    excluded_prefixes: Optional[Sequence[str]] = None,
 ) -> List[str]:
+    excluded_prefixes = tuple(excluded_prefixes or ())
     return [
         module_name
         for module_name, module in model.named_modules()
         if is_replaceable_yolo_conv_module(module, skip_1x1_replacement=skip_1x1_replacement)
+        and not is_under_module_prefixes(module_name, excluded_prefixes)
     ]
 
 
@@ -112,12 +127,14 @@ def select_last_yolo_conv_names(
     model: nn.Module,
     count: int,
     skip_1x1_replacement: bool = True,
+    excluded_prefixes: Optional[Sequence[str]] = None,
 ) -> Tuple[List[str], int]:
     if count < 0:
         raise ValueError("--T must be non-negative.")
     eligible = list_replaceable_yolo_conv_names(
         model,
         skip_1x1_replacement=skip_1x1_replacement,
+        excluded_prefixes=excluded_prefixes,
     )
     if count == 0:
         return [], len(eligible)
@@ -129,10 +146,12 @@ def select_yolo_conv_names_by_normalized_effective_rank(
     checkpoint_path: str,
     threshold: float,
     skip_1x1_replacement: bool = True,
+    excluded_prefixes: Optional[Sequence[str]] = None,
 ) -> Tuple[List[str], List[Tuple[str, float]], int, int]:
     eligible = list_replaceable_yolo_conv_names(
         model,
         skip_1x1_replacement=skip_1x1_replacement,
+        excluded_prefixes=excluded_prefixes,
     )
     return select_checkpoint_conv_layers_by_metric(
         checkpoint_path=checkpoint_path,
@@ -148,6 +167,70 @@ def _compress_pair(value: Tuple[int, int]) -> int | Tuple[int, int]:
     if len(value) == 2 and value[0] == value[1]:
         return int(value[0])
     return tuple(int(v) for v in value)
+
+
+def count_trainable_parameters(module: nn.Module) -> Tuple[int, int]:
+    total = sum(p.numel() for p in module.parameters())
+    trainable = sum(p.numel() for p in module.parameters() if p.requires_grad)
+    return total, trainable
+
+
+def refresh_ultralytics_module_metadata(module: nn.Module) -> None:
+    for child in module.modules():
+        if hasattr(child, "type"):
+            child.type = f"{child.__class__.__module__}.{child.__class__.__name__}"
+        if hasattr(child, "np"):
+            child.np = sum(p.numel() for p in child.parameters())
+
+
+def initialize_lazy_mtl_parameters(model: YOLO, imgsz: int) -> bool:
+    has_mtl = any(isinstance(module, MTLConv) for module in model.model.modules())
+    if not has_mtl:
+        return False
+
+    was_training = model.model.training
+    device = next(model.model.parameters()).device
+    dummy = torch.zeros(1, 3, imgsz, imgsz, device=device)
+    model.model.eval()
+    with torch.no_grad():
+        _ = model.model(dummy)
+    if was_training:
+        model.model.train()
+    refresh_ultralytics_module_metadata(model.model)
+    return True
+
+
+def train_existing_yolo_model(model: YOLO, args: argparse.Namespace):
+    train_overrides = {
+        "data": args.data,
+        "model": model.overrides.get("model", args.model_config),
+        "task": model.task,
+        "resume": False,
+        "epochs": args.epochs,
+        "imgsz": args.imgsz,
+        "batch": args.batch,
+        "project": args.project,
+        "name": args.exp_name,
+        "save_dir": os.path.join(args.save_dir, args.project, args.exp_name),
+        "device": args.device,
+        "iou": args.iou,
+        "conf": args.conf,
+        "nms": args.nms,
+        "augment": args.aug,
+        "multi_scale": args.multi_scale,
+        "amp": False,
+        "lr0": args.lr,
+        "close_mosaic": 0,
+        "mode": "train",
+    }
+
+    trainer_cls = model._smart_load("trainer")
+    model.trainer = trainer_cls(overrides=train_overrides, _callbacks=model.callbacks)
+    model.trainer.model = model.model
+    model.trainer.hub_session = model.session
+    model.trainer.train()
+    model.model = model.trainer.model
+    return getattr(model.trainer.validator, "metrics", None)
 
 
 def build_yolo_replacement_module(
@@ -202,9 +285,11 @@ def build_yolo_replacement_module(
     else:
         raise ValueError(f"Unsupported replacement method '{method}'.")
 
-    for attr_name in ("i", "f", "type", "np"):
+    for attr_name in ("i", "f"):
         if hasattr(source_module, attr_name):
             setattr(replacement, attr_name, getattr(source_module, attr_name))
+    replacement.type = f"{replacement.__class__.__module__}.{replacement.__class__.__name__}"
+    replacement.np = sum(p.numel() for p in replacement.parameters())
     return replacement
 
 
@@ -214,12 +299,16 @@ def replace_yolo_conv_modules(
     rank: Optional[int],
     selected_names: Optional[Sequence[str]],
     parent: str = "",
+    excluded_prefixes: Optional[Sequence[str]] = None,
 ) -> List[str]:
     replaced: List[str] = []
     selected = set(selected_names) if selected_names is not None else None
+    excluded_prefixes = tuple(excluded_prefixes or ())
 
     for name, child in module.named_children():
         full_name = f"{parent}.{name}" if parent else name
+        if is_under_module_prefixes(full_name, excluded_prefixes):
+            continue
         if is_replaceable_yolo_conv_module(child, skip_1x1_replacement=False) and (
             selected is None or full_name in selected
         ):
@@ -233,6 +322,7 @@ def replace_yolo_conv_modules(
                 rank=rank,
                 selected_names=selected_names,
                 parent=full_name,
+                excluded_prefixes=excluded_prefixes,
             )
         )
     return replaced
@@ -298,12 +388,18 @@ def build_training_model(args: argparse.Namespace, method: str) -> Tuple[YOLO, L
         model = YOLO(args.model_config, task="detect")
         if args.weights:
             load_weights_into_model(model, args.weights)
+        excluded_prefixes = list_yolo_head_prefixes(model.model)
+        if excluded_prefixes:
+            print("Excluding YOLO head modules from replacement:")
+            for prefix in excluded_prefixes:
+                print(f"  - {prefix}")
 
         if method == "dmtl":
             selected_names, eligible_count = select_last_yolo_conv_names(
                 model.model,
                 count=int(args.T),
                 skip_1x1_replacement=True,
+                excluded_prefixes=excluded_prefixes,
             )
             print(
                 f"D-MTL auto-select: replacing the last {len(selected_names)} eligible non-1x1 conv layer(s) "
@@ -316,6 +412,7 @@ def build_training_model(args: argparse.Namespace, method: str) -> Tuple[YOLO, L
                     checkpoint_path=args.selection_checkpoint,
                     threshold=float(args.tau),
                     skip_1x1_replacement=True,
+                    excluded_prefixes=excluded_prefixes,
                 )
             )
             print(
@@ -334,6 +431,7 @@ def build_training_model(args: argparse.Namespace, method: str) -> Tuple[YOLO, L
             method=method,
             rank=None,
             selected_names=selected_names,
+            excluded_prefixes=excluded_prefixes,
         )
         return model, replaced_names
 
@@ -365,28 +463,25 @@ def main(args: argparse.Namespace) -> None:
     model, replaced_names = build_training_model(args, method)
     if replaced_names:
         print(f"Replaced {len(replaced_names)} YOLO conv layer(s):")
+        module_lookup = dict(model.model.named_modules())
         for layer_name in replaced_names:
-            print(f"  - {layer_name}")
+            replacement_module = module_lookup.get(layer_name)
+            replacement_type = replacement_module.__class__.__name__ if replacement_module is not None else "unknown"
+            print(f"  - {layer_name} -> {replacement_type}")
 
-    _ = model.train(
-        resume=False,
-        data=args.data,
-        epochs=args.epochs,
-        imgsz=args.imgsz,
-        batch=args.batch,
-        save_dir=os.path.join(args.save_dir, args.project, args.exp_name),
-        project=args.project,
-        name=args.exp_name,
-        device=args.device,
-        iou=args.iou,
-        conf=args.conf,
-        nms=args.nms,
-        augment=args.aug,
-        multi_scale=args.multi_scale,
-        amp=False,
-        lr0=args.lr,
-        close_mosaic=0,
+    total_params_before, trainable_params_before = count_trainable_parameters(model.model)
+    print(
+        f"Actual model parameters before lazy init: total={total_params_before}, "
+        f"trainable={trainable_params_before}"
     )
+    if initialize_lazy_mtl_parameters(model, imgsz=int(args.imgsz)):
+        total_params_after, trainable_params_after = count_trainable_parameters(model.model)
+        print(
+            f"Actual model parameters after lazy init at imgsz={args.imgsz}: "
+            f"total={total_params_after}, trainable={trainable_params_after}"
+        )
+
+    _ = train_existing_yolo_model(model, args)
 
     if args.export:
         model.export(format="onnx")
