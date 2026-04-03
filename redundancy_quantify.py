@@ -512,6 +512,24 @@ def compute_spectral_stats(weight: torch.Tensor) -> Tuple[torch.Tensor, float, f
     return normalized_singular_values, r_eff, r_norm, m, matrix_rank, rank_over_m
 
 
+def compute_stable_rank_from_normalized_singular_values(
+    normalized_singular_values: torch.Tensor,
+    m: int,
+) -> Tuple[float, float]:
+    if normalized_singular_values.numel() == 0 or m == 0:
+        return 0.0, 0.0
+
+    smax = float(normalized_singular_values.max().item())
+    if smax <= 0.0:
+        return 0.0, 0.0
+
+    # Stable rank is scale-invariant, so normalized singular values are sufficient here.
+    fro_sq = float(normalized_singular_values.pow(2).sum().item())
+    stable_rank = fro_sq / (smax * smax)
+    normalized_stable_rank = stable_rank / float(m)
+    return stable_rank, normalized_stable_rank
+
+
 def print_rank_diagnostics_summary(rows: List[Dict[str, object]], label: str) -> None:
     if not rows:
         print(f"{label} rank diagnostics: no layers found")
@@ -574,16 +592,28 @@ def plot_metric(
     title: str,
     out_path: str,
     y_scale: str = "linear",
+    x_label: str = "Layer index",
+    figsize: Tuple[float, float] = (12, 5),
+    dpi: int = 200,
+    tight_layout_pad: float = 1.08,
+    bbox_inches: Optional[str] = None,
+    pad_inches: float = 0.1,
+    x_ticks: Optional[List[int]] = None,
+    x_padding: float = 0.0,
 ) -> None:
-    plt.figure(figsize=(12, 5))
+    plt.figure(figsize=figsize)
     plt.plot(layer_indices, values, marker="o", linewidth=1.5, markersize=3)
-    plt.xlabel("Layer index")
+    if layer_indices:
+        plt.xlim(min(layer_indices) - x_padding, max(layer_indices) + x_padding)
+    if x_ticks:
+        plt.xticks(x_ticks)
+    plt.xlabel(x_label)
     plt.ylabel(y_label)
     plt.title(title)
     plt.yscale(y_scale)
     plt.grid(True, alpha=0.3)
-    plt.tight_layout()
-    plt.savefig(out_path, dpi=200)
+    plt.tight_layout(pad=tight_layout_pad)
+    plt.savefig(out_path, dpi=dpi, bbox_inches=bbox_inches, pad_inches=pad_inches)
     plt.close()
 
 
@@ -635,6 +665,41 @@ def plot_single_weight_dimension(
 
 def sanitize_for_filename(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", text).strip("_")
+
+
+def infer_normalized_effective_rank_title(checkpoint_path: str) -> str:
+    checkpoint_name = Path(checkpoint_path).name.lower()
+    if "dotav1-23" in checkpoint_name:
+        return "b) 2/3 training data"
+
+    two_fifths_markers = (
+        "cifar10-25",
+        "2of5",
+        "2-5",
+        "2_5",
+        "2/5",
+        "fraction0.4",
+        "fraction-0.4",
+        "fraction_0.4",
+        "40pct",
+        "40percent",
+    )
+    if any(marker in checkpoint_name for marker in two_fifths_markers):
+        return "b) 2/5 training data"
+    return "a) Full training data"
+
+
+def build_layer_index_ticks(layer_indices: List[int], step: int = 20) -> List[int]:
+    if not layer_indices:
+        return []
+    start = min(layer_indices)
+    end = max(layer_indices)
+    ticks = [start]
+    next_tick = ((start // step) + 1) * step
+    while next_tick <= end:
+        ticks.append(next_tick)
+        next_tick += step
+    return ticks
 
 
 def plot_spectral_profile(
@@ -1252,6 +1317,8 @@ def main() -> None:
 
     rows_eff: List[Dict[str, object]] = []
     rows_norm: List[Dict[str, object]] = []
+    rows_stable: List[Dict[str, object]] = []
+    rows_stable_norm: List[Dict[str, object]] = []
     rank_diag_rows: List[Dict[str, object]] = []
     spectral_profile_paths: List[str] = []
 
@@ -1270,6 +1337,10 @@ def main() -> None:
             rank_over_m,
             rank_diag,
         ) = compute_spectral_stats_and_diagnostics(weight)
+        stable_rank, normalized_stable_rank = compute_stable_rank_from_normalized_singular_values(
+            normalized_singular_values,
+            m,
+        )
         rows_eff.append(
             {
                 "layer_index": idx,
@@ -1306,6 +1377,42 @@ def main() -> None:
                 "normalized_effective_rank": r_norm,
             }
         )
+        rows_stable.append(
+            {
+                "layer_index": idx,
+                "layer_name": name,
+                "cout": cout,
+                "cin": cin,
+                "kh": kh,
+                "kw": kw,
+                "weight_numel": weight_numel,
+                "matrix_rows": matrix_rows,
+                "matrix_cols": matrix_cols,
+                "matrix_m": matrix_m,
+                "m": m,
+                "matrix_rank": matrix_rank,
+                "matrix_rank_over_m": rank_over_m,
+                "stable_rank": stable_rank,
+            }
+        )
+        rows_stable_norm.append(
+            {
+                "layer_index": idx,
+                "layer_name": name,
+                "cout": cout,
+                "cin": cin,
+                "kh": kh,
+                "kw": kw,
+                "weight_numel": weight_numel,
+                "matrix_rows": matrix_rows,
+                "matrix_cols": matrix_cols,
+                "matrix_m": matrix_m,
+                "m": m,
+                "matrix_rank": matrix_rank,
+                "matrix_rank_over_m": rank_over_m,
+                "normalized_stable_rank": normalized_stable_rank,
+            }
+        )
         rank_diag_rows.append(build_rank_diagnostics_row(layer_index=idx, layer_name=name, rank_diag=rank_diag))
 
         if not args.skip_spectral_profiles:
@@ -1327,6 +1434,8 @@ def main() -> None:
 
     eff_csv_path = os.path.join(args.output_dir, f"{model_tag}_effective_rank.csv")
     norm_csv_path = os.path.join(args.output_dir, f"{model_tag}_normalized_effective_rank.csv")
+    stable_csv_path = os.path.join(args.output_dir, f"{model_tag}_stable_rank.csv")
+    stable_norm_csv_path = os.path.join(args.output_dir, f"{model_tag}_normalized_stable_rank.csv")
     rank_diag_csv_path = os.path.join(args.output_dir, f"{model_tag}_rank_diagnostics.csv")
     write_csv(
         eff_csv_path,
@@ -1369,6 +1478,46 @@ def main() -> None:
         ],
     )
     write_csv(
+        stable_csv_path,
+        rows_stable,
+        fieldnames=[
+            "layer_index",
+            "layer_name",
+            "cout",
+            "cin",
+            "kh",
+            "kw",
+            "weight_numel",
+            "matrix_rows",
+            "matrix_cols",
+            "matrix_m",
+            "m",
+            "matrix_rank",
+            "matrix_rank_over_m",
+            "stable_rank",
+        ],
+    )
+    write_csv(
+        stable_norm_csv_path,
+        rows_stable_norm,
+        fieldnames=[
+            "layer_index",
+            "layer_name",
+            "cout",
+            "cin",
+            "kh",
+            "kw",
+            "weight_numel",
+            "matrix_rows",
+            "matrix_cols",
+            "matrix_m",
+            "m",
+            "matrix_rank",
+            "matrix_rank_over_m",
+            "normalized_stable_rank",
+        ],
+    )
+    write_csv(
         rank_diag_csv_path,
         rank_diag_rows,
         fieldnames=RANK_DIAGNOSTICS_FIELDNAMES,
@@ -1377,9 +1526,13 @@ def main() -> None:
     layer_indices = [row["layer_index"] for row in rows_eff]
     eff_values = [float(row["effective_rank"]) for row in rows_eff]
     norm_values = [float(row["normalized_effective_rank"]) for row in rows_norm]
+    stable_values = [float(row["stable_rank"]) for row in rows_stable]
+    stable_norm_values = [float(row["normalized_stable_rank"]) for row in rows_stable_norm]
 
     eff_plot_path = os.path.join(args.output_dir, f"{model_tag}_effective_rank.png")
     norm_plot_path = os.path.join(args.output_dir, f"{model_tag}_normalized_effective_rank.png")
+    stable_plot_path = os.path.join(args.output_dir, f"{model_tag}_stable_rank.png")
+    stable_norm_plot_path = os.path.join(args.output_dir, f"{model_tag}_normalized_stable_rank.png")
     plot_metric(
         layer_indices,
         eff_values,
@@ -1394,8 +1547,22 @@ def main() -> None:
         title="Normalized Effective Rank per Convolution Layer",
         out_path=norm_plot_path,
     )
+    plot_metric(
+        layer_indices,
+        stable_values,
+        y_label="Stable rank",
+        title="Stable Rank per Convolution Layer",
+        out_path=stable_plot_path,
+    )
+    plot_metric(
+        layer_indices,
+        stable_norm_values,
+        y_label="Normalized stable rank",
+        title="Normalized Stable Rank per Convolution Layer",
+        out_path=stable_norm_plot_path,
+    )
 
-    # Requested figure set (Fig 1..10)
+    # Requested figure set (Fig 1..12)
     fig1_path = os.path.join(args.output_dir, f"{model_tag}_fig1_cout.png")
     fig2_path = os.path.join(args.output_dir, f"{model_tag}_fig2_cin.png")
     fig3_path = os.path.join(args.output_dir, f"{model_tag}_fig3_kh.png")
@@ -1404,10 +1571,14 @@ def main() -> None:
     fig6_path = os.path.join(args.output_dir, f"{model_tag}_fig6_matrix_rank.png")
     fig7_path = os.path.join(args.output_dir, f"{model_tag}_fig7_effective_rank.png")
     fig8_path = os.path.join(args.output_dir, f"{model_tag}_fig8_rank_over_min_dim.png")
+    fig11_path = os.path.join(args.output_dir, f"{model_tag}_fig11_normalized_stable_rank.png")
+    fig12_path = os.path.join(args.output_dir, f"{model_tag}_fig12_normalized_effective_rank.png")
     fig10_path = os.path.join(args.output_dir, f"{model_tag}_fig10_num_weights_log_scale.png")
     fig8_init_path: Optional[str] = None
     fig8_init_csv_path: Optional[str] = None
     fig9_path: Optional[str] = None
+    fig12_title = infer_normalized_effective_rank_title(args.checkpoint)
+    fig12_x_ticks = build_layer_index_ticks(layer_indices)
 
     plot_metric(
         layer_indices,
@@ -1460,10 +1631,32 @@ def main() -> None:
     )
     plot_metric(
         layer_indices,
+        norm_values,
+        y_label=r"$\bar{r}_{\mathrm{eff}}(W^{(\ell)})$",
+        title=fig12_title,
+        out_path=fig12_path,
+        x_label=r"Layer index $\ell$",
+        figsize=(4, 2.5),
+        dpi=1000,
+        tight_layout_pad=0.2,
+        bbox_inches="tight",
+        pad_inches=0.02,
+        x_ticks=fig12_x_ticks,
+        x_padding=1.5,
+    )
+    plot_metric(
+        layer_indices,
         [float(row["matrix_rank_over_m"]) for row in rows_eff],
         y_label="rank / min(Cout, Cin*kh*kw)",
         title="Fig 8: Normalized Matrix Rank per Layer",
         out_path=fig8_path,
+    )
+    plot_metric(
+        layer_indices,
+        stable_norm_values,
+        y_label="stable rank / min(Cout, Cin*kh*kw)",
+        title="Fig 11: Normalized Stable Rank per Layer",
+        out_path=fig11_path,
     )
     plot_metric(
         layer_indices,
@@ -1620,9 +1813,13 @@ def main() -> None:
     print(f"Layer-parameter plot: {param_plot_path}")
     print(f"Effective-rank CSV: {eff_csv_path}")
     print(f"Normalized effective-rank CSV: {norm_csv_path}")
+    print(f"Stable-rank CSV: {stable_csv_path}")
+    print(f"Normalized stable-rank CSV: {stable_norm_csv_path}")
     print(f"Rank diagnostics CSV: {rank_diag_csv_path}")
     print(f"Effective-rank plot: {eff_plot_path}")
     print(f"Normalized effective-rank plot: {norm_plot_path}")
+    print(f"Stable-rank plot: {stable_plot_path}")
+    print(f"Normalized stable-rank plot: {stable_norm_plot_path}")
     print(f"Fig 1 (Cout): {fig1_path}")
     print(f"Fig 2 (Cin): {fig2_path}")
     print(f"Fig 3 (kh): {fig3_path}")
@@ -1631,6 +1828,8 @@ def main() -> None:
     print(f"Fig 6 (matrix rank): {fig6_path}")
     print(f"Fig 7 (effective rank): {fig7_path}")
     print(f"Fig 8 (rank/min-dim): {fig8_path}")
+    print(f"Fig 11 (normalized stable rank): {fig11_path}")
+    print(f"Fig 12 (normalized effective rank): {fig12_path}")
     if fig8_init_path is not None:
         print(f"Fig 8 (init rank/min-dim): {fig8_init_path}")
         print(f"Fig 8 (init rank/min-dim) CSV: {fig8_init_csv_path}")
