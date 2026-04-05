@@ -24,6 +24,22 @@ with open("./utils/name2linestyle.json", 'r') as f:
     
 markevery = [1, 40, 80, 120, 160, 199]  # Mark every nth point for visibility in the plot
 
+FALLBACK_COLORS = {
+    "Rk-MTL": "#228B22",
+}
+
+RKMTL_MARKERS_BY_TAU = {
+    0.90: "v",
+    0.3: "o",
+    0.01: "s",
+}
+
+RKMTL_LINESTYLES_BY_TAU = {
+    0.90: "-",
+    0.3: "--",
+    0.01: "-.",
+}
+
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Plot mAP50 vs Number of Parameters")
@@ -33,12 +49,81 @@ def parse_args():
     return parser.parse_args()
 
 
+def get_display_model_name(name):
+    model = name.split("[")[0] if "[" in name else name.split("-")[0]
+    if model == "MTL":
+        return "D-MTL"
+    return model
+
+
+def parse_tau_from_name(name):
+    match = re.search(r"tau=([0-9]*\.?[0-9]+)", name)
+    return float(match.group(1)) if match else None
+
+
+def format_config_math(name):
+    if "[" not in name:
+        return ""
+
+    config_match = re.search(r"\[(.*?)\]", name)
+    if config_match is None:
+        return ""
+
+    formatted_parts = []
+    for item in config_match.group(1).split(","):
+        item = item.strip()
+        if "=" not in item:
+            continue
+        key, value = [part.strip() for part in item.split("=", 1)]
+        if key == "lambda":
+            key = r"\lambda"
+        elif key == "tau":
+            key = r"\tau"
+        formatted_parts.append(f"${key}={value}$")
+
+    if not formatted_parts:
+        return ""
+    return "[" + ", ".join(formatted_parts) + "]"
+
+
 def plot_map_over_epochs(epochs, map_values_dict: dict, ylabel="", saving_path:str=None, smooth_ratio: float=0.0):
     def extract_percentage(name):
         try:
             return name2k[name]
         except Exception:
+            if name.startswith("Rk-MTL"):
+                tau_value = parse_tau_from_name(name)
+                return tau_value if tau_value is not None else 0.0
             return 0.0
+
+    def format_percentage(name):
+        if "[" not in name or name not in name2k:
+            return ""
+        return "(" + str(round(name2k[name] * 100, 2)) + "%)"
+
+    def resolve_marker(name):
+        if name in name2marker:
+            return name2marker[name]
+        if name.startswith("Rk-MTL"):
+            tau_value = parse_tau_from_name(name)
+            if tau_value in RKMTL_MARKERS_BY_TAU:
+                return RKMTL_MARKERS_BY_TAU[tau_value]
+        return "o"
+
+    def resolve_color(name):
+        if name in name2color:
+            return name2color[name]
+        model = name.split("[")[0] if "[" in name else name.split("-")[0]
+        return FALLBACK_COLORS.get(model, "#444444")
+
+    def resolve_linestyle(name):
+        if name in linestyles:
+            return linestyles[name]
+        if name.startswith("Rk-MTL"):
+            tau_value = parse_tau_from_name(name)
+            if tau_value in RKMTL_LINESTYLES_BY_TAU:
+                return RKMTL_LINESTYLES_BY_TAU[tau_value]
+        return "-"
 
     # Group keys
     groups = {
@@ -46,11 +131,14 @@ def plot_map_over_epochs(epochs, map_values_dict: dict, ylabel="", saving_path:s
         'MLconv': [],
         'MTL': [],
         'LR-MTL': [],
-        'ResNet101': []
+        'ResNet101': [],
+        'Rk-MTL': [],
     }
     for name, _ in map_values_dict.items():
         if name.startswith("LR-MTL"):
             groups['LR-MTL'].append(name)
+        elif name.startswith("Rk-MTL"):
+            groups['Rk-MTL'].append(name)
         elif name.startswith("MTL"):
             groups['MTL'].append(name)
         elif name.startswith("LR"):
@@ -64,14 +152,14 @@ def plot_map_over_epochs(epochs, map_values_dict: dict, ylabel="", saving_path:s
     for k in groups:
         groups[k] = sorted(groups[k], key=extract_percentage, reverse=True)
 
-    # Desired order: LR → MLconv → MTL → LR-MTL → ResNet101
+    # Desired order: LR → MLconv → MTL → LR-MTL → Rk-MTL → ResNet101
     ordered_names = []
-    for g in ['LR', 'MLconv', 'MTL', 'LR-MTL', 'ResNet101']:
+    for g in ['LR', 'MLconv', 'MTL', 'LR-MTL', 'Rk-MTL', 'ResNet101']:
         ordered_names.extend(groups[g])
 
     fig, ax = plt.subplots(figsize=(3, 2.5))
     for name in ordered_names:
-        if name not in name2params.keys():
+        if name not in map_values_dict:
             continue
         map_values = map_values_dict[name]
         x = np.array(epochs)
@@ -79,18 +167,23 @@ def plot_map_over_epochs(epochs, map_values_dict: dict, ylabel="", saving_path:s
         mask = np.isin(x, markevery)
         x = x[mask].tolist()
         y = y[mask].tolist()
+        valid_pairs = [(epoch, value) for epoch, value in zip(x, y) if not pd.isna(value)]
+        if not valid_pairs:
+            continue
+        x, y = zip(*valid_pairs)
+        x = list(x)
+        y = list(y)
         y = smooth(y, smooth_ratio)
-        model = name.split("[")[0] if '[' in name else name.split("-")[0]
-        config = "[" + re.search(r'\[(.*?)\]', name).group(1) + "]" if '[' in name else ""
-        config = config.replace("lambda", r" $\lambda$")
-        percentage = "(" + str(round(name2k[name]*100, 2))+ "%)" if "[" in name else ""
-        label = f"{model} {config} {percentage}"
-        marker = name2marker[name]
-        color = name2color[name]
-        linestyle = linestyles[name]
+        model = get_display_model_name(name)
+        config = format_config_math(name)
+        percentage = format_percentage(name)
+        label = " ".join(part for part in [model, config, percentage] if part)
+        marker = resolve_marker(name)
+        color = resolve_color(name)
+        linestyle = resolve_linestyle(name)
         ax.plot(x, y, label=label, marker=marker, color=color, linestyle=linestyle, markersize=5)
 
-    ax.legend(loc='best', fontsize=7)
+    ax.legend(loc='best', fontsize=8)
     ax.set_ylim(0, 100)
     grid_color = 'grey'
     ax.grid(True, axis='x', color=grid_color)
@@ -126,7 +219,8 @@ def read_data_from_file(file_path):
     for column in df.columns:
         key = column.split(" ")[0].strip()
         # key = "-".join(column.split(" ")[0].strip().split("-")[0:-1])
-        if key == "epoch" or key not in name2params or key in ignores:
+        is_supported_rkmtl = key.startswith("Rk-MTL[")
+        if key == "epoch" or key in ignores or (key not in name2params and not is_supported_rkmtl):
             print(f"Column '{column}' not found in name2params. Skipping...")
             continue
         map_values = df[column][indices].tolist()
@@ -143,12 +237,14 @@ def plot_multiple_acc_figures(data_path, save_path, smooth_ratio):
         "fig1": ["ResNet101-CIFAR10", "MTL[T=3]-ResNet101-CIFAR10", "LR-MTL[T=3,lambda=0.03]-ResNet101-CIFAR10", "LR-MTL[T=3,lambda=0.05]-ResNet101-CIFAR10", "MTL[T=4]-ResNet101-CIFAR10", "MLconv[R=8]-ResNet101-CIFAR10", "LR[K=300]-ResNet101-CIFAR10"],
         "fig2": ["ResNet101-CIFAR10", "MTL[T=15]-ResNet101-CIFAR10", "LR-MTL[T=15,lambda=0.1]-ResNet101-CIFAR10", "LR-MTL[T=15,lambda=0.15]-ResNet101-CIFAR10", "MTL[T=16]-ResNet101-CIFAR10", "MLconv[R=6]-ResNet101-CIFAR10", "LR[K=260]-ResNet101-CIFAR10"],
         "fig3": ["ResNet101-CIFAR10", "MTL[T=42]-ResNet101-CIFAR10", "LR-MTL[T=42,lambda=0.05]-ResNet101-CIFAR10", "LR-MTL[T=42,lambda=0.2]-ResNet101-CIFAR10", "MTL[T=43]-ResNet101-CIFAR10", "MLconv[R=4]-ResNet101-CIFAR10", "LR[K=229]-ResNet101-CIFAR10"],
+        "fig4": ["ResNet101-CIFAR10", "Rk-MTL[tau=0.9]-ResNet101-CIFAR10", "Rk-MTL[tau=0.3]-ResNet101-CIFAR10", "Rk-MTL[tau=0.01]-ResNet101-CIFAR10"],
     }
     if '-25' in data_path:
             fig_groups = {
             "fig1": ["ResNet101-CIFAR10-25", "MTL[T=3]-ResNet101-CIFAR10-25", "LR-MTL[T=3,lambda=0.03]-ResNet101-CIFAR10-25", "LR-MTL[T=3,lambda=0.05]-ResNet101-CIFAR10-25", "MTL[T=4]-ResNet101-CIFAR10-25", "MLconv[R=8]-ResNet101-CIFAR10-25", "LR[K=300]-ResNet101-CIFAR10-25"],
             "fig2": ["ResNet101-CIFAR10-25", "MTL[T=15]-ResNet101-CIFAR10-25", "LR-MTL[T=15,lambda=0.1]-ResNet101-CIFAR10-25", "LR-MTL[T=15,lambda=0.15]-ResNet101-CIFAR10-25", "MTL[T=16]-ResNet101-CIFAR10-25", "MLconv[R=6]-ResNet101-CIFAR10-25", "LR[K=260]-ResNet101-CIFAR10-25"],
             "fig3": ["ResNet101-CIFAR10-25", "MTL[T=42]-ResNet101-CIFAR10-25", "LR-MTL[T=42,lambda=0.05]-ResNet101-CIFAR10-25", "LR-MTL[T=42,lambda=0.2]-ResNet101-CIFAR10-25", "MTL[T=43]-ResNet101-CIFAR10-25", "MLconv[R=4]-ResNet101-CIFAR10-25", "LR[K=229]-ResNet101-CIFAR10-25"],
+            "fig4": ["ResNet101-CIFAR10-25", "Rk-MTL[tau=0.9]-ResNet101-CIFAR10-25", "Rk-MTL[tau=0.3]-ResNet101-CIFAR10-25", "Rk-MTL[tau=0.01]-ResNet101-CIFAR10-25"],
         }
 
     for suffix, names in fig_groups.items():

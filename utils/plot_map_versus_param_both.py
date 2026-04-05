@@ -6,7 +6,7 @@ import argparse
 import re
 import matplotlib.patches as mpatches
 
-# --- Load configuration files ---
+# --- Load configuration files for backward compatibility ---
 with open("./utils/nam2parameters.json", "r") as f:
     name2params = json.load(f)
 with open("./utils/name2k.json", "r") as f:
@@ -15,194 +15,448 @@ with open("./utils/name2color.json", "r") as f:
     name2color = json.load(f)
 with open("./utils/name2marker.json", "r") as f:
     name2marker = json.load(f)
-with open("./utils/name2t.json", "r") as f:
-    name2t = json.load(f)
 with open("./utils/ignores.json", "r") as f:
     ignores = json.load(f)
 
-another_ignores = {
-    # This set can be populated with specific models to ignore, if needed
+
+FALLBACK_COLORS = {
+    "yolo11x": "#000000",
+    "lr": "#FFA500",
+    "mlconv": "#0000FF",
+    "mtl": "#FF0000",
+    "d-mtl": "#FF0000",
+    "rk-mtl": "#228B22",
+    "lr-mtl": "#228B22",
 }
 
+FALLBACK_MARKERS = {
+    "yolo11x": "*",
+    "lr": "h",
+    "mlconv": "<",
+    "mtl": "D",
+    "d-mtl": "D",
+    "rk-mtl": "o",
+    "lr-mtl": "v",
+}
+
+RKMTL_MARKERS_BY_TAU = {
+    0.90: "v",
+    0.87: "o",
+    0.83: "s",
+    0.81: "D",
+}
+
+
 def parse_args():
-    """Parses command-line arguments."""
     parser = argparse.ArgumentParser(description="Plot mAP vs Number of Parameters for two datasets")
     parser.add_argument("--data_path_full", type=str, required=True, help="Path to the CSV for the full training dataset.")
     parser.add_argument("--data_path_2_3", type=str, required=True, help="Path to the CSV for the 2/3 training dataset.")
     parser.add_argument("--save_path", type=str, required=True, help="Path to save the combined plot.")
     return parser.parse_args()
 
+
+def normalize_numeric(value):
+    return str(value).replace('"', "").replace(",", "").strip()
+
+
+def get_model_name(name):
+    return name.split("[")[0] if "[" in name else name.split("-")[0]
+
+
+def canonical_lookup_name(name):
+    if name.startswith("D-MTL["):
+        return name.replace("D-MTL[", "MTL[", 1)
+    return name
+
+
+def parse_int_from_name(pattern, name):
+    match = re.search(pattern, name, flags=re.IGNORECASE)
+    return int(match.group(1)) if match else None
+
+
+def parse_float_from_name(pattern, name):
+    match = re.search(pattern, name, flags=re.IGNORECASE)
+    return float(match.group(1)) if match else None
+
+
+def is_lr_model(name_lower):
+    return name_lower.startswith("lr[") and "lr-mtl" not in name_lower
+
+
+def is_rkmtl_model(name_lower):
+    return "rk-mtl" in name_lower or "rkmtl" in name_lower
+
+
+def is_lrmtl_model(name_lower):
+    return "lr-mtl" in name_lower or "lrmtl" in name_lower
+
+
+def is_dmtl_model(name_lower):
+    return ("d-mtl" in name_lower) or (
+        "mtl" in name_lower and not is_lrmtl_model(name_lower) and not is_rkmtl_model(name_lower)
+    )
+
+
+def extract_sort_key(name):
+    name_lower = name.lower()
+
+    if is_lr_model(name_lower):
+        k_value = parse_int_from_name(r"K=(\d+)", name)
+        if k_value is not None:
+            return (0, k_value)
+    elif "mlconv" in name_lower:
+        r_value = parse_int_from_name(r"R=(\d+)", name)
+        if r_value is not None:
+            return (1, r_value)
+    elif is_dmtl_model(name_lower):
+        t_value = parse_int_from_name(r"T=(\d+)", name)
+        if t_value is not None:
+            return (2, -t_value)
+    elif is_rkmtl_model(name_lower):
+        tau_value = parse_float_from_name(r"tau=([0-9]*\.?[0-9]+)", name)
+        if tau_value is not None:
+            return (3, -tau_value)
+    elif is_lrmtl_model(name_lower):
+        t_value = parse_int_from_name(r"T=(\d+)", name)
+        if t_value is not None:
+            return (4, int(t_value))
+
+    return (5, name)
+
+
+def resolve_num_params(name, row):
+    if "model/parameters" in row and not pd.isna(row["model/parameters"]):
+        return float(normalize_numeric(row["model/parameters"]))
+
+    lookup_name = canonical_lookup_name(name)
+    if name in name2params:
+        return float(name2params[name])
+    if lookup_name in name2params:
+        return float(name2params[lookup_name])
+    return None
+
+
+def resolve_color(name):
+    lookup_name = canonical_lookup_name(name)
+    if name in name2color:
+        return name2color[name]
+    if lookup_name in name2color:
+        return name2color[lookup_name]
+    return FALLBACK_COLORS.get(get_model_name(name).lower(), "#444444")
+
+
+def resolve_marker(name):
+    lookup_name = canonical_lookup_name(name)
+    if name in name2marker:
+        return name2marker[name]
+    if lookup_name in name2marker:
+        return name2marker[lookup_name]
+
+    model_lower = get_model_name(name).lower()
+    if is_rkmtl_model(model_lower):
+        tau_value = parse_float_from_name(r"tau=([0-9]*\.?[0-9]+)", name)
+        if tau_value in RKMTL_MARKERS_BY_TAU:
+            return RKMTL_MARKERS_BY_TAU[tau_value]
+
+    return FALLBACK_MARKERS.get(model_lower, "o")
+
+
+def resolve_percentage(name, param_value, baseline_param):
+    lookup_name = canonical_lookup_name(name)
+    if name in name2k:
+        return round(name2k[name] * 100, 2)
+    if lookup_name in name2k:
+        return round(name2k[lookup_name] * 100, 2)
+    if baseline_param:
+        return round((param_value / baseline_param) * 100, 2)
+    return None
+
+
+def format_config_math(name):
+    if "[" not in name:
+        return ""
+
+    config_text = re.search(r"\[(.*?)\]", name).group(1)
+    model_lower = get_model_name(name).lower()
+    config_parts = []
+
+    for item in config_text.split(","):
+        item = item.strip()
+        if not item or "=" not in item:
+            continue
+        key, value = [part.strip() for part in item.split("=", 1)]
+        if is_rkmtl_model(model_lower) and key.lower() == "n":
+            continue
+        if key.lower() == "tau":
+            key = r"\tau"
+        elif key.lower() == "lambda":
+            key = r"\lambda"
+        config_parts.append(f"{key}={value}")
+
+    if not config_parts:
+        return ""
+    return "[" + ", ".join(f"${part}$" for part in config_parts) + "]"
+
+
 def read_data_from_file(file_path):
-    """Reads and processes model performance data from a CSV file."""
     df = pd.read_csv(file_path)
     map_param_dict = {}
     for _, row in df.iterrows():
         name = row["Name"].strip()
-        print("Processing:", name)
-        if name not in name2params:
-            print(f"Warning: Column '{name}' not found in name2params. Skipping...")
+        canonical_name = canonical_lookup_name(name)
+        if name in ignores or canonical_name in ignores:
             continue
-        if name in ignores or name in another_ignores:
-            print(f"Warning: {name} was ignored. Skipping.")
+
+        param_value = resolve_num_params(name, row)
+        if param_value is None:
             continue
-            
+
+        map_key = "metrics/mAP50(B)" if "metrics/mAP50(B)" in row else "metrics/mAP50-95(B)"
         map_param_dict[name] = {
-            "param": name2params[name],
-            "map": float(row["metrics/mAP50(B)"])*100 if "metrics/mAP50(B)" in row else float(row["metrics/mAP50-95(B)"])*100
+            "param": param_value,
+            "map": float(normalize_numeric(row[map_key])) * 100.0,
         }
-    return dict(sorted(map_param_dict.items(), key=lambda item: item[0]))
+    return dict(sorted(map_param_dict.items(), key=lambda item: extract_sort_key(item[0])))
+
+
+def find_baseline_param(data_dict):
+    for name, values in data_dict.items():
+        if get_model_name(name).lower() == "yolo11x":
+            return values["param"]
+    return None
+
+
+def find_matching_rkmtl_entry(data_dict, tau_value):
+    for candidate_name, candidate_values in data_dict.items():
+        if not is_rkmtl_model(get_model_name(candidate_name).lower()):
+            continue
+        candidate_tau = parse_float_from_name(r"tau=([0-9]*\.?[0-9]+)", candidate_name)
+        if candidate_tau == tau_value:
+            return candidate_name, candidate_values
+    return None, None
+
+
+def build_label(name, values, is_first_plot, baseline_param, baseline_param_full, baseline_param_2_3,
+                map_param_dict_full, map_param_dict_2_3):
+    model = get_model_name(name)
+    config = format_config_math(name)
+
+    percentage = ""
+    if "[" in name:
+        percentage_value = resolve_percentage(name, values["param"], baseline_param)
+        if percentage_value is not None:
+            percentage = f"({percentage_value}%)"
+
+    if is_rkmtl_model(model.lower()):
+        tau_value = parse_float_from_name(r"tau=([0-9]*\.?[0-9]+)", name)
+        if tau_value is not None:
+            full_name, full_values = find_matching_rkmtl_entry(map_param_dict_full, tau_value)
+            name_23, values_23 = find_matching_rkmtl_entry(map_param_dict_2_3, tau_value)
+            if full_name is not None and name_23 is not None:
+                percentage_full = resolve_percentage(full_name, full_values["param"], baseline_param_full)
+                percentage_23 = resolve_percentage(name_23, values_23["param"], baseline_param_2_3)
+                if percentage_full is not None and percentage_23 is not None:
+                    percentage = f"({percentage_full}% / {percentage_23}%)"
+
+    return " ".join(part for part in [model, config, percentage] if part)
+
+
+def style_axis(ax):
+    grid_color = "grey"
+    ax.grid(True, which="both", axis="both", linestyle="--", color=grid_color, alpha=0.7)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color(grid_color)
+    ax.spines["bottom"].set_color(grid_color)
+
 
 def plot_combined_map_charts(map_param_dict_full, map_param_dict_2_3, y_label, saving_path):
-    """Plots two mAP charts in one figure with a common legend."""
-    fig, axes = plt.subplots(1, 2, figsize=(8, 4), sharey=False)
-    
-    legend_handles_for_sorting = []
+    fig = plt.figure(figsize=(8, 5))
+    grid_spec = fig.add_gridspec(
+        2,
+        2,
+        height_ratios=[3.0, 1.05],
+        wspace=0.14,
+        hspace=0.04,
+    )
+    ax_left_top = fig.add_subplot(grid_spec[0, 0])
+    ax_left_bottom = fig.add_subplot(grid_spec[1, 0], sharex=ax_left_top)
+    ax_right_top = fig.add_subplot(grid_spec[0, 1])
+    ax_right_bottom = fig.add_subplot(grid_spec[1, 1], sharex=ax_right_top)
+    axes = [
+        (ax_left_top, ax_left_bottom),
+        (ax_right_top, ax_right_bottom),
+    ]
+
     scatter_to_name_map = {}
+    legend_handles_for_sorting = []
+
+    baseline_param_full = find_baseline_param(map_param_dict_full)
+    baseline_param_2_3 = find_baseline_param(map_param_dict_2_3)
+
+    all_x_values = [values["param"] / 1e7 for values in map_param_dict_full.values()] + [
+        values["param"] / 1e7 for values in map_param_dict_2_3.values()
+    ]
+    x_min = np.floor(min(all_x_values) * 2.0) / 2.0
+    x_max = np.ceil(max(all_x_values) * 2.0) / 2.0
+    x_ticks = np.arange(x_min, x_max + 0.1, 0.5)
 
     plot_configs = [
-        (map_param_dict_full, '(a) Full training data'),
-        (map_param_dict_2_3, '(b) 2/3 training data')
+        (map_param_dict_full, "(a) Full training data"),
+        (map_param_dict_2_3, "(b) 2/3 training data"),
     ]
 
     for i, (data_dict, title) in enumerate(plot_configs):
-        ax = axes[i]
-        is_first_plot = (i == 0)
-        
+        ax_top, ax_bottom = axes[i]
+        is_first_plot = i == 0
+        baseline_param = baseline_param_full if is_first_plot else baseline_param_2_3
+
         for name, values in data_dict.items():
-            model = name.split("[")[0] if '[' in name else name.split("-")[0]
+            model = get_model_name(name)
+            label = build_label(
+                name,
+                values,
+                is_first_plot,
+                baseline_param,
+                baseline_param_full,
+                baseline_param_2_3,
+                map_param_dict_full,
+                map_param_dict_2_3,
+            )
 
-            if '[' in name:
-                config_text = re.search(r'\[(.*?)\]', name).group(1)
-                config_text = config_text.replace('lambda', r' $\lambda$')
-                config = f'[{config_text}]'
-            else:
-                config = ""
-            
-            percentage = f"({round(name2k[name]*100, 2)}%)" if name in name2k and "[" in name else ""
+            for ax in (ax_top, ax_bottom):
+                ax.scatter(
+                    values["param"] / 1e7,
+                    values["map"],
+                    marker=resolve_marker(name),
+                    color=resolve_color(name),
+                    label=label,
+                    s=100,
+                )
 
-            if "lr-mtl" in model.lower():
-                if i == 0:
-                    name_full = name
-                    name_23 = name+'-23'
-                else:
-                    name_full = name.replace("-23","")
-                    name_23 = name
-                percentage = f"({round(name2k[name_full]*100, 2)}% / {round(name2k[name_23]*100, 2)}%)"
-            
-            # Use space-separated label for readability
-            label_parts = [model, config, percentage]
-            label = ' '.join(part for part in label_parts if part)
-            
-            sc = ax.scatter(values['param'] / 1e7, values['map'],
-                            marker=name2marker[name],
-                            color=name2color[name],
-                            label=label,
-                            s=100)
-            
-            if is_first_plot:
-                legend_handles_for_sorting.append(sc)
-                scatter_to_name_map[sc] = name
+            if is_first_plot and model.lower() != "yolo11x":
+                legend_marker = ax_top.scatter(
+                    [],
+                    [],
+                    marker=resolve_marker(name),
+                    color=resolve_color(name),
+                    label=label,
+                    s=100,
+                )
+                legend_handles_for_sorting.append(legend_marker)
+                scatter_to_name_map[legend_marker] = name
 
-            # Annotate baseline inside the plot
             if model.lower() == "yolo11x":
-                ax.text(values['param'] / 1e7, values['map'] + 0.5,
-                        model, fontsize=8, ha='center', va='bottom', fontweight='bold')
+                ax_top.text(
+                    values["param"] / 1e7,
+                    values["map"] + 0.45,
+                    "YOLO11x",
+                    fontsize=8,
+                    ha="center",
+                    va="bottom",
+                    fontweight="bold",
+                )
 
-        # --- Subplot Formatting ---
-        ax.set_xlabel(f'Number of parameters ($x10^{7}$)', fontsize=10)
-        ax.set_title(title, fontsize=10)
+        for ax in (ax_top, ax_bottom):
+            ax.set_xlim(x_min - 0.05, x_max + 0.05)
+            ax.set_xticks(x_ticks)
+            style_axis(ax)
 
-        # # Set y-limits and ticks for mAP
-        # ax.set_ylim(38, 54 + 1)
-        # ax.set_yticks(range(38, 54 + 1, 2))
-        if i == 0:  # Full training data
-            ax.set_ylim(42, 55)
-            ax.set_yticks(range(42, 55, 2))
-        elif i == 1:  # 2/3 training data
-            ax.set_ylim(38, 55)
-            ax.set_yticks(range(38, 55, 2))
-        
-        grid_color = 'grey'
-        ax.grid(True, which='both', axis='both', linestyle='--', color=grid_color, alpha=0.7)
-        ax.spines['top'].set_visible(False)
-        ax.spines['right'].set_visible(False)
-        ax.spines['left'].set_color(grid_color)
-        ax.spines['bottom'].set_color(grid_color)
+        ax_top.set_title(title, fontsize=10, pad=2)
+        ax_bottom.set_xlabel(r"Number of parameters ($x10^{7}$)", fontsize=10)
+        ax_top.tick_params(labelbottom=False)
+        ax_bottom.set_xticklabels([f"{tick:g}" for tick in x_ticks])
 
-    axes[0].set_ylabel(y_label, fontsize=10)
+        if is_first_plot:
+            ax_top.set_ylim(48.5, 54)
+            ax_top.set_yticks(np.arange(49, 54.1, 1))
+            ax_bottom.set_ylim(43, 45.0)
+            ax_bottom.set_yticks([43, 44, 45])
+        else:
+            ax_top.set_ylim(47.0, 52.5)
+            ax_top.set_yticks(np.arange(48, 52.6, 1))
+            ax_bottom.set_ylim(38, 40.2)
+            ax_bottom.set_yticks([38, 39, 40])
 
-    # --- Common Legend Logic ---
-    handles_std, handles_lrmtl, handles_mtl, handles_mlconv, handles_lr = [], [], [], [], []
+        ax_top.spines["bottom"].set_visible(False)
+        ax_bottom.spines["top"].set_visible(False)
+
+        d = 0.012
+        kwargs_top = dict(transform=ax_top.transAxes, color="k", clip_on=False, linewidth=1.0)
+        kwargs_bottom = dict(transform=ax_bottom.transAxes, color="k", clip_on=False, linewidth=1.0)
+        ax_top.plot((-d, +d), (-d, +d), **kwargs_top)
+        ax_top.plot((1 - d, 1 + d), (-d, +d), **kwargs_top)
+        ax_bottom.plot((-d, +d), (1 - d, 1 + d), **kwargs_bottom)
+        ax_bottom.plot((1 - d, 1 + d), (1 - d, 1 + d), **kwargs_bottom)
+
+    ax_left_top.set_ylabel(y_label, fontsize=10)
+
+    handles_lr, handles_mlconv, handles_dmtl, handles_rkmtl = [], [], [], []
     for sc in legend_handles_for_sorting:
         name = scatter_to_name_map[sc]
-        model_name = name.split("[")[0] if '[' in name else name.split("-")[0]
-        lower_model = model_name.lower()
-        
-        # This grouping logic can be adjusted based on the models in your YOLO experiment
-        if lower_model == 'yolo' or 'std' in lower_model: handles_std.append(sc) # Adjust for base YOLO model name
-        elif 'lr-mtl' in lower_model or 'lrmtl' in lower_model: handles_lrmtl.append(sc)
-        elif 'mtl' in lower_model and not ('lr-mtl' in lower_model): handles_mtl.append(sc)
-        elif 'mlconv' in lower_model: handles_mlconv.append(sc)
-        elif 'lr' in lower_model and not ('lr-mtl' in lower_model): handles_lr.append(sc)
-        else:
-            handles_std.append(sc)
+        name_lower = name.lower()
+        model_lower = get_model_name(name).lower()
 
-    def extract_percentage(sc):
-        name = scatter_to_name_map.get(sc)
-        try: return float(name2k[name])
-        except (KeyError, ValueError, TypeError): return float('inf')
+        if is_lr_model(name_lower) or model_lower == "lr":
+            handles_lr.append(sc)
+        elif "mlconv" in name_lower or model_lower == "mlconv":
+            handles_mlconv.append(sc)
+        elif is_dmtl_model(name_lower) or model_lower in {"mtl", "d-mtl"}:
+            handles_dmtl.append(sc)
+        elif is_rkmtl_model(name_lower) or model_lower == "rk-mtl":
+            handles_rkmtl.append(sc)
 
-    # Sort each group by percentage
-    lr_sorted = sorted(handles_lr, key=extract_percentage)
-    mlconv_sorted = sorted(handles_mlconv, key=extract_percentage)
-    mtl_sorted = sorted(handles_mtl, key=extract_percentage)
-    lrmtl_sorted = sorted(handles_lrmtl, key=extract_percentage)
-    
-    # Pad each column independently to have equal number of rows
-    ncol = 4  # The number of columns specified in your legend
-    max_len = max(len(lr_sorted), len(mlconv_sorted), len(mtl_sorted), len(lrmtl_sorted))
+    handles_lr = sorted(handles_lr, key=lambda h: extract_sort_key(scatter_to_name_map[h]))
+    handles_mlconv = sorted(handles_mlconv, key=lambda h: extract_sort_key(scatter_to_name_map[h]))
+    handles_dmtl = sorted(handles_dmtl, key=lambda h: extract_sort_key(scatter_to_name_map[h]))
+    handles_rkmtl = sorted(handles_rkmtl, key=lambda h: extract_sort_key(scatter_to_name_map[h]))
 
-    def pad_handles(handles_list, target_len):
-        # Pad with invisible patches to reach target_len
-        padded = handles_list[:]
-        num_to_add = target_len - len(padded)
-        for _ in range(num_to_add):
-            padded.append(mpatches.Patch(color='none', label=''))
+    groups_in_order = [handles_lr, handles_mlconv, handles_dmtl, handles_rkmtl]
+    ncol = 4
+    num_rows = max((len(group) for group in groups_in_order), default=0)
+
+    def pad_handles(handles, target_len):
+        padded = list(handles)
+        if len(padded) < target_len:
+            for _ in range(target_len - len(padded)):
+                padded.append(mpatches.Patch(color="none", label=""))
         return padded
 
-    col1 = pad_handles(lr_sorted, max_len)
-    col2 = pad_handles(mlconv_sorted, max_len)
-    col3 = pad_handles(mtl_sorted, max_len)
-    col4 = pad_handles(lrmtl_sorted, max_len)
+    padded_groups = [pad_handles(group, num_rows) for group in groups_in_order]
+    final_handles = [handle for group in padded_groups for handle in group]
+    final_labels = [handle.get_label() for handle in final_handles]
 
-    final_handles = col1 + col2 + col3 + col4
-    final_labels = [h.get_label() for h in final_handles]
+    left_margin = 0.06
+    right_margin = 0.995
+    top_margin = 0.97
+    bottom_margin = 0.28
 
     fig.legend(
         handles=final_handles,
         labels=final_labels,
-        loc='lower center',
-        bbox_to_anchor=(0.5, -0.16),
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.03),
         ncol=ncol,
-        fontsize=8,
+        fontsize=9,
         frameon=True,
-        columnspacing=0.5,
-        handletextpad=0.5,
+        columnspacing=0.1,
+        handletextpad=0.4,
+        markerscale=0.8,
+        labelspacing=0.5,
+        borderaxespad=0.0,
     )
-    
-    plt.tight_layout()
-    fig.subplots_adjust(bottom=0.3) # Make room for the legend
-    
-    fig.savefig(saving_path, dpi=1000, bbox_inches='tight', pad_inches=0.1)
+
+    fig.subplots_adjust(left=left_margin, right=right_margin, top=top_margin, bottom=bottom_margin, wspace=0.14)
+    fig.savefig(saving_path, dpi=1000, bbox_inches="tight", pad_inches=0.0)
     print(f"Combined plot saved to {saving_path}")
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     args = parse_args()
-    
+
     map_data_full = read_data_from_file(args.data_path_full)
     map_data_2_3 = read_data_from_file(args.data_path_2_3)
-    
-    # Determine Y-axis label from one of the filenames
+
     y_axis_label = "mAP@50-95 (%)" if "map50-95" in args.data_path_full.lower() else "mAP@50 (%)"
-    
+
     plot_combined_map_charts(map_data_full, map_data_2_3, y_label=y_axis_label, saving_path=args.save_path)

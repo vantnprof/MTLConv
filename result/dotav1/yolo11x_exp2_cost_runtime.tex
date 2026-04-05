@@ -1,0 +1,12 @@
+\begin{tabular}{lcccccc}
+\toprule
+Config & Params (M) & $\Delta$Params & GMACs & $\Delta$MACs & Latency (ms) & $\Delta$Latency \\
+\midrule
+\multicolumn{7}{l}{\textit{Exp. 2 -- YOLO11x / DOTA-v1 (640x640)}} \\
+Baseline & 56.89 & -- & 97.242 & -- & 16.201 & -- \\
+D-MTL T=17 & 49.83 & -12.42% & 95.229 & -2.07% & 17.552 & +8.34% \\
+D-MTL T=24 & 45.72 & -19.63% & 89.823 & -7.63% & 15.342 & -5.31% \\
+D-MTL T=60 & 39.78 & -30.07% & 81.316 & -16.38% & 21.113 & +30.32% \\
+Rk-MTL tau=0.81 & 50.71 & -10.87% & 94.620 & -2.70% & 11.638 & -28.16% \\
+\bottomrule
+\end{tabular}

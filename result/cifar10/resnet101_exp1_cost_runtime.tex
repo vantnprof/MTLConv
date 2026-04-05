@@ -1,0 +1,12 @@
+\begin{tabular}{lcccccc}
+\toprule
+Config & Params (M) & $\Delta$Params & GMACs & $\Delta$MACs & Latency (ms) & $\Delta$Latency \\
+\midrule
+\multicolumn{7}{l}{\textit{Exp. 1 -- ResNet-101 / CIFAR-10 (32x32)}} \\
+Baseline & 42.52 & -- & 0.159 & -- & 5.930 & -- \\
+D-MTL T=42 & 30.46 & -28.36% & 0.137 & -13.79% & 9.280 & +56.50% \\
+D-MTL T=15 & 35.18 & -17.26% & 0.156 & -2.07% & 7.075 & +19.30% \\
+D-MTL T=3 & 40.42 & -4.93% & 0.157 & -1.31% & 6.130 & +3.38% \\
+Rk-MTL tau=0.3 & 27.84 & -34.52% & 0.120 & -24.49% & 7.529 & +26.97% \\
+\bottomrule
+\end{tabular}
