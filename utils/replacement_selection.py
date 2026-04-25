@@ -11,7 +11,7 @@ def extract_state_dict(ckpt_obj: object) -> OrderedDict:
     if isinstance(ckpt_obj, OrderedDict):
         return ckpt_obj
     if isinstance(ckpt_obj, dict):
-        for key in ("state_dict", "model_state_dict", "net"):
+        for key in ("state_dict", "model_state_dict", "model_state", "net"):
             if key in ckpt_obj and isinstance(ckpt_obj[key], (dict, OrderedDict)):
                 return OrderedDict(ckpt_obj[key])
         for key in ("ema", "model"):

@@ -43,7 +43,7 @@ def extract_state_dict(ckpt_obj: object) -> OrderedDict:
     if isinstance(ckpt_obj, OrderedDict):
         return ckpt_obj
     if isinstance(ckpt_obj, dict):
-        for key in ("state_dict", "model_state_dict", "net"):
+        for key in ("state_dict", "model_state_dict", "model_state", "net"):
             if key in ckpt_obj and isinstance(ckpt_obj[key], (dict, OrderedDict)):
                 return OrderedDict(ckpt_obj[key])
         for key in ("ema", "model"):
@@ -609,7 +609,8 @@ def plot_metric(
         plt.xticks(x_ticks)
     plt.xlabel(x_label)
     plt.ylabel(y_label)
-    plt.title(title)
+    if title:
+        plt.title(title)
     plt.yscale(y_scale)
     plt.grid(True, alpha=0.3)
     plt.tight_layout(pad=tight_layout_pad)
@@ -700,6 +701,36 @@ def build_layer_index_ticks(layer_indices: List[int], step: int = 20) -> List[in
         ticks.append(next_tick)
         next_tick += step
     return ticks
+
+
+def build_fig12_series(
+    model_tag: str,
+    state_dict: OrderedDict,
+    rows_norm: List[Dict[str, object]],
+) -> Tuple[List[int], List[float], Optional[List[int]], str]:
+    """Return display indices/values for the compact normalized effective-rank figure."""
+    lower_tag = model_tag.lower()
+    if "resnet50" in lower_tag and "imagenet" in lower_tag:
+        bottleneck_conv_rows = [
+            row
+            for row in rows_norm
+            if str(row["layer_name"]).startswith("layer")
+            and "downsample.0.weight" not in str(row["layer_name"])
+        ]
+        if len(bottleneck_conv_rows) == 48:
+            layer_indices = list(range(1, 49))
+            values = [float(row["normalized_effective_rank"]) for row in bottleneck_conv_rows]
+            return layer_indices, values, [1, 10, 20, 30, 40, 48], ""
+        return (
+            [int(row["layer_index"]) for row in rows_norm],
+            [float(row["normalized_effective_rank"]) for row in rows_norm],
+            [1, 10, 20, 30, 40, 48],
+            "",
+        )
+
+    layer_indices = [int(row["layer_index"]) for row in rows_norm]
+    values = [float(row["normalized_effective_rank"]) for row in rows_norm]
+    return layer_indices, values, build_layer_index_ticks(layer_indices), infer_normalized_effective_rank_title(model_tag)
 
 
 def plot_spectral_profile(
@@ -1577,8 +1608,11 @@ def main() -> None:
     fig8_init_path: Optional[str] = None
     fig8_init_csv_path: Optional[str] = None
     fig9_path: Optional[str] = None
-    fig12_title = infer_normalized_effective_rank_title(args.checkpoint)
-    fig12_x_ticks = build_layer_index_ticks(layer_indices)
+    fig12_layer_indices, fig12_values, fig12_x_ticks, fig12_title = build_fig12_series(
+        model_tag,
+        state_dict,
+        rows_norm,
+    )
 
     plot_metric(
         layer_indices,
@@ -1630,8 +1664,8 @@ def main() -> None:
         out_path=fig7_path,
     )
     plot_metric(
-        layer_indices,
-        norm_values,
+        fig12_layer_indices,
+        fig12_values,
         y_label=r"$\bar{r}_{\mathrm{eff}}(W^{(\ell)})$",
         title=fig12_title,
         out_path=fig12_path,
