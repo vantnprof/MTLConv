@@ -24,6 +24,7 @@ from tqdm import tqdm
 from src.lowrank import do_cnn2lowrank
 from src.mlconv import do_cnn2mlconv
 from src.mtl import do_cnn2mtl
+from src.mtl.mtl import MTL
 from utils.replacement_selection import compute_normalized_effective_rank, load_state_dict_from_checkpoint
 
 try:
@@ -472,6 +473,10 @@ def count_parameters(model: nn.Module) -> Tuple[int, int]:
     return total, trainable
 
 
+def count_mtl_replaced_convs(model: nn.Module) -> int:
+    return sum(1 for module in model.modules() if isinstance(module, MTL))
+
+
 def build_param_groups(model: nn.Module, args: argparse.Namespace):
     norm_params = []
     other_params = []
@@ -690,13 +695,25 @@ def export_eval_state_dict(model_without_ddp: nn.Module, ema_model) -> Dict[str,
     return model_without_ddp.state_dict()
 
 
-def print_model_summary(args, method: str, selected: List[str], selected_scores: List[Tuple[str, float]], total_params: int, trainable_params: int, rank: int, world_size: int) -> None:
+def print_model_summary(
+    args,
+    method: str,
+    selected: List[str],
+    selected_scores: List[Tuple[str, float]],
+    mtl_replaced_convs: int,
+    total_params: int,
+    trainable_params: int,
+    rank: int,
+    world_size: int,
+) -> None:
     if not is_main_process(rank):
         return
     global_batch = args.batch_size * world_size
     print(f"Method: {method}")
     print(f"K={args.K}, R={args.R}, T={args.T}, tau={args.tau}, skip_1x1={args.skip_1x1}")
     print(f"World size: {world_size}, batch size per process: {args.batch_size}, global batch size: {global_batch}")
+    if method in ("dmtl", "rkmtl"):
+        print(f"MTL convs replaced: {mtl_replaced_convs}")
     if method == "rkmtl":
         print(f"Rk-MTL selection checkpoint: {args.selection_checkpoint}")
         print(f"Rk-MTL below tau: {getattr(args, 'rkmtl_below_threshold', len(selected))}; skipped by scope: {getattr(args, 'rkmtl_skipped_below_threshold', 0)}")
@@ -732,8 +749,9 @@ def main() -> None:
     model, selected, selected_scores = build_model(args, method)
     model = model.to(device)
     initialize_dynamic_layers(model, device, args.train_crop_size)
+    mtl_replaced_convs = count_mtl_replaced_convs(model)
     total_params, trainable_params = count_parameters(model)
-    print_model_summary(args, method, selected, selected_scores, total_params, trainable_params, rank, world_size)
+    print_model_summary(args, method, selected, selected_scores, mtl_replaced_convs, total_params, trainable_params, rank, world_size)
 
     if args.dry_run:
         cleanup_distributed(distributed)

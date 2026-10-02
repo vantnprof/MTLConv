@@ -179,6 +179,40 @@ def resolve_percentage(name, param_value, baseline_param):
     return None
 
 
+def format_percentage(value):
+    return f"{value:.2f}"
+
+
+def format_percentage_math(value):
+    return f"$({format_percentage(value)}\\%)$"
+
+
+def format_percentage_pair_math(value_full, value_partial):
+    return f"$({format_percentage(value_full)}\\%/{format_percentage(value_partial)}\\%)$"
+
+
+def compact_label_prefix(name, *, include_method=True):
+    name_lower = name.lower()
+    model = get_model_name(name)
+    model_lower = model.lower()
+
+    if is_lr_model(name_lower):
+        method = "LR"
+    elif "mlconv" in model_lower:
+        method = "MLconv"
+    elif is_dmtl_model(name_lower):
+        method = "D-MTL"
+    elif is_rkmtl_model(name_lower):
+        method = "Rk-MTL"
+    elif is_lrmtl_model(name_lower):
+        method = "LR-MTL"
+    else:
+        method = model
+
+    config = format_config_math(name)
+    return " ".join(part for part in [method if include_method else "", config] if part)
+
+
 def format_config_math(name):
     if "[" not in name:
         return ""
@@ -198,11 +232,11 @@ def format_config_math(name):
             key = r"\tau"
         elif key.lower() == "lambda":
             key = r"\lambda"
-        config_parts.append(f"{key}={value}")
+        config_parts.append(f"{key}\\!=\\!{value}")
 
     if not config_parts:
         return ""
-    return "[" + ", ".join(f"${part}$" for part in config_parts) + "]"
+    return "$[" + ", ".join(config_parts) + "]$"
 
 
 def find_matching_rkmtl_entry(data_dict, tau_value):
@@ -245,17 +279,16 @@ def find_baseline_param(data_dict):
 
 
 def build_label(name, values, is_first_plot, baseline_param, baseline_param_full, baseline_param_2_5,
-                acc_param_dict_full, acc_param_dict_2_5):
-    model = get_model_name(name)
-    config = format_config_math(name)
-
+                acc_param_dict_full, acc_param_dict_2_5, *, include_method=True):
+    model_lower = get_model_name(name).lower()
+    label = compact_label_prefix(name, include_method=include_method)
     percentage = ""
     if "[" in name:
         percentage_value = resolve_percentage(name, values["param"], baseline_param)
         if percentage_value is not None:
-            percentage = f"({percentage_value}%)"
+            percentage = format_percentage_math(percentage_value)
 
-    if "lr-mtl" in model.lower():
+    if "lr-mtl" in model_lower:
         if is_first_plot:
             name_full = name
             name_25 = name + "-25"
@@ -265,8 +298,8 @@ def build_label(name, values, is_first_plot, baseline_param, baseline_param_full
         percentage_full = resolve_percentage(name_full, values["param"], baseline_param_full)
         percentage_25 = resolve_percentage(name_25, values["param"], baseline_param_2_5)
         if percentage_full is not None and percentage_25 is not None:
-            percentage = f"({percentage_full}% / {percentage_25}%)"
-    elif is_rkmtl_model(model.lower()):
+            percentage = format_percentage_pair_math(percentage_full, percentage_25)
+    elif is_rkmtl_model(model_lower):
         tau_value = parse_float_from_name(r"tau=([0-9]*\.?[0-9]+)", name)
         if tau_value is not None:
             full_name, full_values = find_matching_rkmtl_entry(acc_param_dict_full, tau_value)
@@ -275,27 +308,50 @@ def build_label(name, values, is_first_plot, baseline_param, baseline_param_full
                 percentage_full = resolve_percentage(full_name, full_values["param"], baseline_param_full)
                 percentage_25 = resolve_percentage(name_25, values_25["param"], baseline_param_2_5)
                 if percentage_full is not None and percentage_25 is not None:
-                    percentage = f"({percentage_full}% / {percentage_25}%)"
+                    percentage = format_percentage_pair_math(percentage_full, percentage_25)
 
-    return " ".join(part for part in [model, config, percentage] if part)
+    return " ".join(part for part in [label, percentage] if part)
 
 
 def style_axis(ax, *, show_left=True, show_bottom=True):
-    grid_color = "grey"
-    ax.grid(True, which="both", axis="both", linestyle="--", color=grid_color, alpha=0.7)
+    grid_color = "#D0D0D0"
+    spine_color = "#777777"
+    ax.set_axisbelow(True)
+    ax.grid(True, which="major", axis="both", linestyle="--", linewidth=0.8, color=grid_color, alpha=0.75)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     ax.spines["left"].set_visible(show_left)
     ax.spines["bottom"].set_visible(show_bottom)
     if show_left:
-        ax.spines["left"].set_color(grid_color)
+        ax.spines["left"].set_color(spine_color)
+        ax.spines["left"].set_linewidth(0.9)
     if show_bottom:
-        ax.spines["bottom"].set_color(grid_color)
+        ax.spines["bottom"].set_color(spine_color)
+        ax.spines["bottom"].set_linewidth(0.9)
+
+
+TEXT_MARKERS = {"x", "+", "1", "2", "3", "4", "|", "_"}
+
+
+def scatter_style(name, label=None, *, is_baseline=False):
+    marker = resolve_marker(name)
+    kwargs = {
+        "marker": marker,
+        "color": resolve_color(name),
+        "s": 140 if is_baseline else 92,
+        "alpha": 0.95,
+        "linewidths": 1.2 if marker in TEXT_MARKERS else 0.55,
+    }
+    if label is not None:
+        kwargs["label"] = label
+    if marker not in TEXT_MARKERS:
+        kwargs["edgecolors"] = "black"
+    return kwargs
 
 
 def plot_combined_charts(acc_param_dict_full, acc_param_dict_2_5, y_label, saving_path):
     """Plots full-data and 2/5-data charts in one figure with a common legend."""
-    fig = plt.figure(figsize=(8, 4.8))
+    fig = plt.figure(figsize=(8.6, 5.2))
     grid_spec = fig.add_gridspec(
         2,
         2,
@@ -304,7 +360,8 @@ def plot_combined_charts(acc_param_dict_full, acc_param_dict_2_5, y_label, savin
         wspace=0.14,
         hspace=0.04,
     )
-    ax_left = fig.add_subplot(grid_spec[:, 0])
+    ax_left_top = fig.add_subplot(grid_spec[0, 0])
+    ax_left_bottom = fig.add_subplot(grid_spec[1, 0], sharex=ax_left_top)
     ax_right_top = fig.add_subplot(grid_spec[0, 1])
     ax_right_bottom = fig.add_subplot(grid_spec[1, 1], sharex=ax_right_top)
 
@@ -325,24 +382,27 @@ def plot_combined_charts(acc_param_dict_full, acc_param_dict_2_5, y_label, savin
             acc_param_dict_full,
             acc_param_dict_2_5,
         )
-        sc = ax_left.scatter(
+        sc = ax_left_top.scatter(
             values["param"] / 1e7,
             values["acc"],
-            marker=resolve_marker(name),
-            color=resolve_color(name),
-            s=100,
-            label=label,
+            **scatter_style(name, label=label, is_baseline=model.lower() == "resnet101"),
+        )
+        ax_left_bottom.scatter(
+            values["param"] / 1e7,
+            values["acc"],
+            **scatter_style(name, is_baseline=model.lower() == "resnet101"),
         )
         if model.lower() != "resnet101":
             legend_handles_for_sorting.append(sc)
             scatter_to_name_map[sc] = name
         else:
-            ax_left.text(
-                values["param"] / 1e7,
-                values["acc"] + 0.1,
+            ax_left_top.annotate(
                 "ResNet101",
-                fontsize=8,
-                ha="center",
+                xy=(values["param"] / 1e7, values["acc"]),
+                xytext=(-8, 10),
+                textcoords="offset points",
+                fontsize=9.5,
+                ha="right",
                 va="bottom",
                 fontweight="bold",
             )
@@ -352,62 +412,79 @@ def plot_combined_charts(acc_param_dict_full, acc_param_dict_2_5, y_label, savin
         plot_kwargs = {
             "x": values["param"] / 1e7,
             "y": values["acc"],
-            "marker": resolve_marker(name),
-            "color": resolve_color(name),
-            "s": 100,
         }
-        ax_right_top.scatter(plot_kwargs["x"], plot_kwargs["y"], marker=plot_kwargs["marker"], color=plot_kwargs["color"], s=plot_kwargs["s"])
-        ax_right_bottom.scatter(plot_kwargs["x"], plot_kwargs["y"], marker=plot_kwargs["marker"], color=plot_kwargs["color"], s=plot_kwargs["s"])
+        point_style = scatter_style(name, is_baseline=model.lower() == "resnet101")
+        ax_right_top.scatter(plot_kwargs["x"], plot_kwargs["y"], **point_style)
+        ax_right_bottom.scatter(plot_kwargs["x"], plot_kwargs["y"], **point_style)
 
         if model.lower() == "resnet101":
-            ax_right_top.text(
-                values["param"] / 1e7,
-                values["acc"] - 0.2,
+            ax_right_top.annotate(
                 "ResNet101",
-                fontsize=8,
-                ha="center",
-                va="bottom",
+                xy=(values["param"] / 1e7, values["acc"]),
+                xytext=(-8, -14),
+                textcoords="offset points",
+                fontsize=9.5,
+                ha="right",
+                va="top",
                 fontweight="bold",
             )
 
-    x_ticks = [2.5, 3, 3.5, 4, 4.5]
-    for ax in [ax_left, ax_right_top, ax_right_bottom]:
-        ax.set_xlim(2.45, 4.55)
+    all_x_values = [values["param"] / 1e7 for values in acc_param_dict_full.values()] + [
+        values["param"] / 1e7 for values in acc_param_dict_2_5.values()
+    ]
+    x_min = np.floor(min(all_x_values) * 2.0) / 2.0
+    x_max = np.ceil(max(all_x_values) * 2.0) / 2.0
+    x_ticks = np.arange(x_min, x_max + 0.1, 0.5)
+    for ax in [ax_left_top, ax_left_bottom, ax_right_top, ax_right_bottom]:
+        ax.set_xlim(x_min - 0.05, x_max + 0.05)
         ax.set_xticks(x_ticks)
 
-    ax_left.set_xticklabels([str(t) for t in x_ticks])
-    ax_right_bottom.set_xticklabels([str(t) for t in x_ticks])
+    ax_left_bottom.set_xticklabels([f"{t:g}" for t in x_ticks])
+    ax_right_bottom.set_xticklabels([f"{t:g}" for t in x_ticks])
+    ax_left_top.tick_params(labelbottom=False)
     ax_right_top.tick_params(labelbottom=False)
 
-    ax_left.set_title("(a) Full training data", fontsize=10)
-    ax_right_top.set_title("(b) 2/5 training data", fontsize=10)
-    ax_left.set_xlabel(r"Number of parameters ($x10^{7}$)", fontsize=10)
-    ax_right_bottom.set_xlabel(r"Number of parameters ($x10^{7}$)", fontsize=10)
-    ax_left.set_ylabel(y_label, fontsize=10)
+    ax_left_top.set_title("(a) Full training data", fontsize=12.5, pad=4)
+    ax_right_top.set_title("(b) 2/5 training data", fontsize=12.5, pad=4)
+    ax_left_bottom.set_xlabel(r"Number of parameters ($\times 10^{7}$)", fontsize=11, labelpad=7)
+    ax_right_bottom.set_xlabel(r"Number of parameters ($\times 10^{7}$)", fontsize=11, labelpad=7)
+    fig.text(0.035, 0.61, y_label, rotation="vertical", va="center", ha="center", fontsize=11)
 
-    ax_left.set_ylim(86, 87.50)
-    ax_left.set_yticks(np.arange(86, 87.51, 0.25))
+    ax_left_top.set_ylim(86, 87.50)
+    ax_left_top.set_yticks(np.arange(86, 87.51, 0.25))
+    ax_left_bottom.set_ylim(64.5, 66.0)
+    ax_left_bottom.set_yticks([65, 66])
 
     ax_right_top.set_ylim(79, 81.0)
     ax_right_top.set_yticks(np.arange(79, 81.1, 0.5))
     ax_right_bottom.set_ylim(55, 78)
     ax_right_bottom.set_yticks([55, 60, 65, 70, 75])
 
-    style_axis(ax_left)
+    style_axis(ax_left_top, show_bottom=False)
+    style_axis(ax_left_bottom)
     style_axis(ax_right_top, show_bottom=False)
     style_axis(ax_right_bottom)
 
+    for ax in [ax_left_top, ax_left_bottom, ax_right_top, ax_right_bottom]:
+        ax.tick_params(axis="both", labelsize=9.5, pad=3, width=0.8)
+
+    ax_left_top.spines["bottom"].set_visible(False)
+    ax_left_bottom.spines["top"].set_visible(False)
     ax_right_top.spines["bottom"].set_visible(False)
     ax_right_bottom.spines["top"].set_visible(False)
 
-    # Broken-axis diagonal marks on the right panel.
-    d = 0.012
-    kwargs_top = dict(transform=ax_right_top.transAxes, color="k", clip_on=False, linewidth=1.0)
-    kwargs_bottom = dict(transform=ax_right_bottom.transAxes, color="k", clip_on=False, linewidth=1.0)
-    ax_right_top.plot((-d, +d), (-d, +d), **kwargs_top)
-    ax_right_top.plot((1 - d, 1 + d), (-d, +d), **kwargs_top)
-    ax_right_bottom.plot((-d, +d), (1 - d, 1 + d), **kwargs_bottom)
-    ax_right_bottom.plot((1 - d, 1 + d), (1 - d, 1 + d), **kwargs_bottom)
+    # Broken-axis diagonal marks.
+    def add_break_marks(ax_top, ax_bottom):
+        d = 0.012
+        kwargs_top = dict(transform=ax_top.transAxes, color="k", clip_on=False, linewidth=1.0)
+        kwargs_bottom = dict(transform=ax_bottom.transAxes, color="k", clip_on=False, linewidth=1.0)
+        ax_top.plot((-d, +d), (-d, +d), **kwargs_top)
+        ax_top.plot((1 - d, 1 + d), (-d, +d), **kwargs_top)
+        ax_bottom.plot((-d, +d), (1 - d, 1 + d), **kwargs_bottom)
+        ax_bottom.plot((1 - d, 1 + d), (1 - d, 1 + d), **kwargs_bottom)
+
+    add_break_marks(ax_left_top, ax_left_bottom)
+    add_break_marks(ax_right_top, ax_right_bottom)
 
     handles_lr, handles_mlconv, handles_dmtl, handles_rkmtl, handles_lrmtl = [], [], [], [], []
 
@@ -452,30 +529,56 @@ def plot_combined_charts(acc_param_dict_full, acc_param_dict_2_5, y_label, savin
 
     num_rows = max((len(group) for group in groups_in_order), default=0)
     padded_groups = [pad_handles(group, num_rows) for group in groups_in_order]
-    final_handles = [handle for group in padded_groups for handle in group]
-    final_labels = [handle.get_label() for handle in final_handles]
+    final_handles = []
+    final_labels = []
+    for group in padded_groups:
+        previous_model = None
+        for handle in group:
+            final_handles.append(handle)
+            name = scatter_to_name_map.get(handle)
+            if name is None:
+                final_labels.append("")
+                continue
 
-    left_margin = 0.06
-    right_margin = 0.99
-    top_margin = 0.93
-    bottom_margin = 0.24
-    fig.legend(
+            final_labels.append(
+                build_label(
+                    name,
+                    acc_param_dict_full[name],
+                    True,
+                    baseline_param_full,
+                    baseline_param_full,
+                    baseline_param_2_5,
+                    acc_param_dict_full,
+                    acc_param_dict_2_5,
+                )
+            )
+
+    left_margin = 0.125
+    right_margin = 0.985
+    top_margin = 0.91
+    bottom_margin = 0.31
+    legend = fig.legend(
         handles=final_handles,
         labels=final_labels,
         loc="lower center",
-        bbox_to_anchor=(0.5, 0.02),
+        bbox_to_anchor=(0.5, 0.035),
         ncol=ncol,
-        fontsize=9,
+        fontsize=9.6,
         frameon=True,
-        columnspacing=0.1,
-        handletextpad=0.4,
-        markerscale=0.8,
-        labelspacing=0.5,
+        columnspacing=0.2,
+        handletextpad=0.35,
+        markerscale=0.92,
+        labelspacing=0.52,
+        borderpad=0.5,
+        handleheight=0.9,
         borderaxespad=0.0,
     )
+    legend.get_frame().set_edgecolor("#BDBDBD")
+    legend.get_frame().set_linewidth(0.7)
+    legend.get_frame().set_alpha(0.95)
 
     fig.subplots_adjust(left=left_margin, right=right_margin, top=top_margin, bottom=bottom_margin)
-    fig.savefig(saving_path, dpi=1000, pad_inches=0.005)
+    fig.savefig(saving_path, dpi=1000, pad_inches=0.03, bbox_inches="tight")
     print(f"Combined plot saved to {saving_path}")
 
 
@@ -485,6 +588,6 @@ if __name__ == "__main__":
     acc_param_full = read_data_from_file(args.data_path_full)
     acc_param_2_5 = read_data_from_file(args.data_path_2_5)
 
-    y_axis_label = "Validation accuracy (%)"
+    y_axis_label = "Top-1 accuracy (%)"
 
     plot_combined_charts(acc_param_full, acc_param_2_5, y_label=y_axis_label, saving_path=args.save_path)

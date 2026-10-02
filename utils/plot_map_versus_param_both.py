@@ -172,6 +172,40 @@ def resolve_percentage(name, param_value, baseline_param):
     return None
 
 
+def format_percentage(value):
+    return f"{value:.2f}"
+
+
+def format_percentage_math(value):
+    return f"$({format_percentage(value)}\\%)$"
+
+
+def format_percentage_pair_math(value_full, value_partial):
+    return f"$({format_percentage(value_full)}\\%/{format_percentage(value_partial)}\\%)$"
+
+
+def compact_label_prefix(name, *, include_method=True):
+    name_lower = name.lower()
+    model = get_model_name(name)
+    model_lower = model.lower()
+
+    if is_lr_model(name_lower):
+        method = "LR"
+    elif "mlconv" in model_lower:
+        method = "MLconv"
+    elif is_dmtl_model(name_lower):
+        method = "D-MTL"
+    elif is_rkmtl_model(name_lower):
+        method = "Rk-MTL"
+    elif is_lrmtl_model(name_lower):
+        method = "LR-MTL"
+    else:
+        method = model
+
+    config = format_config_math(name)
+    return " ".join(part for part in [method if include_method else "", config] if part)
+
+
 def format_config_math(name):
     if "[" not in name:
         return ""
@@ -191,11 +225,11 @@ def format_config_math(name):
             key = r"\tau"
         elif key.lower() == "lambda":
             key = r"\lambda"
-        config_parts.append(f"{key}={value}")
+        config_parts.append(f"{key}\\!=\\!{value}")
 
     if not config_parts:
         return ""
-    return "[" + ", ".join(f"${part}$" for part in config_parts) + "]"
+    return "$[" + ", ".join(config_parts) + "]$"
 
 
 def read_data_from_file(file_path):
@@ -237,17 +271,16 @@ def find_matching_rkmtl_entry(data_dict, tau_value):
 
 
 def build_label(name, values, is_first_plot, baseline_param, baseline_param_full, baseline_param_2_3,
-                map_param_dict_full, map_param_dict_2_3):
-    model = get_model_name(name)
-    config = format_config_math(name)
-
+                map_param_dict_full, map_param_dict_2_3, *, include_method=True):
+    model_lower = get_model_name(name).lower()
+    label = compact_label_prefix(name, include_method=include_method)
     percentage = ""
     if "[" in name:
         percentage_value = resolve_percentage(name, values["param"], baseline_param)
         if percentage_value is not None:
-            percentage = f"({percentage_value}%)"
+            percentage = format_percentage_math(percentage_value)
 
-    if is_rkmtl_model(model.lower()):
+    if is_rkmtl_model(model_lower):
         tau_value = parse_float_from_name(r"tau=([0-9]*\.?[0-9]+)", name)
         if tau_value is not None:
             full_name, full_values = find_matching_rkmtl_entry(map_param_dict_full, tau_value)
@@ -256,22 +289,45 @@ def build_label(name, values, is_first_plot, baseline_param, baseline_param_full
                 percentage_full = resolve_percentage(full_name, full_values["param"], baseline_param_full)
                 percentage_23 = resolve_percentage(name_23, values_23["param"], baseline_param_2_3)
                 if percentage_full is not None and percentage_23 is not None:
-                    percentage = f"({percentage_full}% / {percentage_23}%)"
+                    percentage = format_percentage_pair_math(percentage_full, percentage_23)
 
-    return " ".join(part for part in [model, config, percentage] if part)
+    return " ".join(part for part in [label, percentage] if part)
 
 
 def style_axis(ax):
-    grid_color = "grey"
-    ax.grid(True, which="both", axis="both", linestyle="--", color=grid_color, alpha=0.7)
+    grid_color = "#D0D0D0"
+    spine_color = "#777777"
+    ax.set_axisbelow(True)
+    ax.grid(True, which="major", axis="both", linestyle="--", linewidth=0.8, color=grid_color, alpha=0.75)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    ax.spines["left"].set_color(grid_color)
-    ax.spines["bottom"].set_color(grid_color)
+    ax.spines["left"].set_color(spine_color)
+    ax.spines["bottom"].set_color(spine_color)
+    ax.spines["left"].set_linewidth(0.9)
+    ax.spines["bottom"].set_linewidth(0.9)
+
+
+TEXT_MARKERS = {"x", "+", "1", "2", "3", "4", "|", "_"}
+
+
+def scatter_style(name, label=None, *, is_baseline=False):
+    marker = resolve_marker(name)
+    kwargs = {
+        "marker": marker,
+        "color": resolve_color(name),
+        "s": 140 if is_baseline else 92,
+        "alpha": 0.95,
+        "linewidths": 1.2 if marker in TEXT_MARKERS else 0.55,
+    }
+    if label is not None:
+        kwargs["label"] = label
+    if marker not in TEXT_MARKERS:
+        kwargs["edgecolors"] = "black"
+    return kwargs
 
 
 def plot_combined_map_charts(map_param_dict_full, map_param_dict_2_3, y_label, saving_path):
-    fig = plt.figure(figsize=(8, 5))
+    fig = plt.figure(figsize=(8.8, 5.45))
     grid_spec = fig.add_gridspec(
         2,
         2,
@@ -328,31 +384,26 @@ def plot_combined_map_charts(map_param_dict_full, map_param_dict_2_3, y_label, s
                 ax.scatter(
                     values["param"] / 1e7,
                     values["map"],
-                    marker=resolve_marker(name),
-                    color=resolve_color(name),
-                    label=label,
-                    s=100,
+                    **scatter_style(name, label=label, is_baseline=model.lower() == "yolo11x"),
                 )
 
             if is_first_plot and model.lower() != "yolo11x":
                 legend_marker = ax_top.scatter(
                     [],
                     [],
-                    marker=resolve_marker(name),
-                    color=resolve_color(name),
-                    label=label,
-                    s=100,
+                    **scatter_style(name, label=label),
                 )
                 legend_handles_for_sorting.append(legend_marker)
                 scatter_to_name_map[legend_marker] = name
 
             if model.lower() == "yolo11x":
-                ax_top.text(
-                    values["param"] / 1e7,
-                    values["map"] + 0.45,
+                ax_top.annotate(
                     "YOLO11x",
-                    fontsize=8,
-                    ha="center",
+                    xy=(values["param"] / 1e7, values["map"]),
+                    xytext=(-8, 9),
+                    textcoords="offset points",
+                    fontsize=9.5,
+                    ha="right",
                     va="bottom",
                     fontweight="bold",
                 )
@@ -362,8 +413,8 @@ def plot_combined_map_charts(map_param_dict_full, map_param_dict_2_3, y_label, s
             ax.set_xticks(x_ticks)
             style_axis(ax)
 
-        ax_top.set_title(title, fontsize=10, pad=2)
-        ax_bottom.set_xlabel(r"Number of parameters ($x10^{7}$)", fontsize=10)
+        ax_top.set_title(title, fontsize=12.5, pad=4)
+        ax_bottom.set_xlabel(r"Number of parameters ($\times 10^{7}$)", fontsize=11, labelpad=7)
         ax_top.tick_params(labelbottom=False)
         ax_bottom.set_xticklabels([f"{tick:g}" for tick in x_ticks])
 
@@ -389,7 +440,10 @@ def plot_combined_map_charts(map_param_dict_full, map_param_dict_2_3, y_label, s
         ax_bottom.plot((-d, +d), (1 - d, 1 + d), **kwargs_bottom)
         ax_bottom.plot((1 - d, 1 + d), (1 - d, 1 + d), **kwargs_bottom)
 
-    ax_left_top.set_ylabel(y_label, fontsize=10)
+        for ax in (ax_top, ax_bottom):
+            ax.tick_params(axis="both", labelsize=9.5, pad=3, width=0.8)
+
+    ax_left_top.set_ylabel(y_label, fontsize=11, labelpad=7)
 
     handles_lr, handles_mlconv, handles_dmtl, handles_rkmtl = [], [], [], []
     for sc in legend_handles_for_sorting:
@@ -423,31 +477,57 @@ def plot_combined_map_charts(map_param_dict_full, map_param_dict_2_3, y_label, s
         return padded
 
     padded_groups = [pad_handles(group, num_rows) for group in groups_in_order]
-    final_handles = [handle for group in padded_groups for handle in group]
-    final_labels = [handle.get_label() for handle in final_handles]
+    final_handles = []
+    final_labels = []
+    for group in padded_groups:
+        previous_model = None
+        for handle in group:
+            final_handles.append(handle)
+            name = scatter_to_name_map.get(handle)
+            if name is None:
+                final_labels.append("")
+                continue
 
-    left_margin = 0.06
-    right_margin = 0.995
-    top_margin = 0.97
-    bottom_margin = 0.28
+            final_labels.append(
+                build_label(
+                    name,
+                    map_param_dict_full[name],
+                    True,
+                    baseline_param_full,
+                    baseline_param_full,
+                    baseline_param_2_3,
+                    map_param_dict_full,
+                    map_param_dict_2_3,
+                )
+            )
 
-    fig.legend(
+    left_margin = 0.075
+    right_margin = 0.985
+    top_margin = 0.92
+    bottom_margin = 0.36
+
+    legend = fig.legend(
         handles=final_handles,
         labels=final_labels,
         loc="lower center",
-        bbox_to_anchor=(0.5, 0.03),
+        bbox_to_anchor=(0.5, 0.035),
         ncol=ncol,
-        fontsize=9,
+        fontsize=9.6,
         frameon=True,
-        columnspacing=0.1,
-        handletextpad=0.4,
-        markerscale=0.8,
+        columnspacing=0.2,
+        handletextpad=0.35,
+        markerscale=0.92,
         labelspacing=0.5,
+        borderpad=0.5,
+        handleheight=0.9,
         borderaxespad=0.0,
     )
+    legend.get_frame().set_edgecolor("#BDBDBD")
+    legend.get_frame().set_linewidth(0.7)
+    legend.get_frame().set_alpha(0.95)
 
     fig.subplots_adjust(left=left_margin, right=right_margin, top=top_margin, bottom=bottom_margin, wspace=0.14)
-    fig.savefig(saving_path, dpi=1000, bbox_inches="tight", pad_inches=0.0)
+    fig.savefig(saving_path, dpi=1000, pad_inches=0.03, bbox_inches="tight")
     print(f"Combined plot saved to {saving_path}")
 
 

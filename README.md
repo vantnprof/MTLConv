@@ -1,432 +1,269 @@
-# Multilinear Transformations: An Efficient Alternative to Deep Convolutions
+# MTLConv: Depth- and Rank-Selective Multilinear Transformation Layers
 
-This repository contains the code used for the CVPR 2026 submission:
+**For Compact CNNs**
 
-**"Multilinear Transformations: An Efficient Alternative to Deep Convolutions"**
+Research implementation by **Van Tien Nguyen**, **Mayur Dhanaraj**, and **Panagiotis Markopoulos** for **“Depth- and Rank-Selective Multilinear Transformation Layers for Compact CNNs,”** to appear in the **60th Asilomar Conference on Signals, Systems, and Computers (2026)**.
 
-The main idea is to replace deeper convolution layers with **Multilinear Transformation Layers (MTLs)** that operate directly on activation tensors. The codebase includes:
+MTLConv replaces selected convolutional layers with **Multilinear Transformation Layers (MTLs)**. Each MTL applies learned transformations along the channel, height, and width dimensions of an activation tensor. The repository includes classification with ResNet-101 on CIFAR-10, oriented object detection with YOLO11x on DOTA-v1, and an additional ResNet-50/ImageNet-1K training driver.
 
-1. CIFAR-10 classification experiments with ResNet-101.
-2. DOTA-v1 oriented object detection experiments with YOLO11x.
-3. Baseline, Low-Rank, MLConv, and MTL variants.
-4. End-to-end scripts for training, evaluation, and forward speed table generation.
+- **D-MTL (depth-selective):** replace the last `T` eligible convolutional layers.
+- **Rk-MTL (rank-selective):** replace eligible layers whose normalized effective rank, measured from a reference checkpoint, is below `tau`.
+- **Comparisons:** vanilla CNNs, low-rank convolutions, and MLConv.
+- **Analysis:** checkpoint evaluation, parameter counts, multiplication costs, forward latency, and accuracy/mAP plots.
 
-## 1) Repository Layout
+The CNN experiments are implemented in **PyTorch**.
 
-```text
-train_resnet.py                 # CIFAR-10/ResNet training
-train_yolo11.py                 # DOTA-v1/YOLO11 training
-evaluation_cifar10.py           # CIFAR checkpoint evaluation
-evaluation_dotav1.py            # DOTA checkpoint evaluation
-speedup_cifar10.py              # CIFAR forward-speed table generator
-speedup_dotav1.py               # DOTA forward-speed table generator
-src/mtl/                        # MTL modules and converters
-src/lowrank/                    # Low-rank modules and converters
-src/mlconv/                     # MLConv modules and converters
-src/yolo11/config/              # YOLO model configs (vanilla, LR, MLConv, MTL)
-src/yolo11/data/                # DOTA dataset YAML files
-checkpoints/                    # Pretrained/reference checkpoints
-result/                         # Generated plots/tables
+## Installation
+
+Use **Python 3.12**, matching the supplied [Conda environment](environment.yml). Run commands from the repository root in a Bash-compatible shell.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m pip check
 ```
 
-## 2) Environment Setup
+The requirements pin the direct experiment dependencies from `environment.yml`. For a specific CUDA or CPU build, install the matching `torch==2.7.0` and `torchvision==0.22.0` wheels using the [PyTorch installation instructions](https://pytorch.org/get-started/previous-versions/) before installing the requirements.
+
+Alternatively, use the original Conda environment:
 
 ```bash
 conda env create -f environment.yml
 conda activate ultralytics_env
 ```
 
-Optional (disable W&B logging if you only want local runs):
+Disable Weights & Biases logging for local runs without an account:
 
 ```bash
 export WANDB_MODE=disabled
 ```
 
-## 3) Dataset Setup
+## Quick start
 
-### CIFAR-10
+Check an MTL forward pass and gradients locally, without downloading data:
 
-CIFAR-10 is downloaded automatically by `train_resnet.py` and `speedup_cifar10.py` when needed.
+```bash
+python - <<'PY'
+import torch
+from src.mtl.mtl import MTL
 
-### DOTA-v1
-
-The default DOTA YAML expects:
-
-```text
-/work/datasets/DOTAv1
-├── images
-│   ├── train
-│   ├── val
-│   └── test
-└── labels
-    ├── train
-    ├── val
-    └── test
+torch.manual_seed(2505)
+x = torch.randn(2, 3, 32, 32, requires_grad=True)
+layer = MTL(3, 8, kernel_size=3, padding=1)
+y = layer(x)
+y.square().mean().backward()
+assert y.shape == (2, 8, 32, 32)
+assert x.grad is not None
+assert all(p.grad is not None for p in layer.parameters())
+print("Output shape:", tuple(y.shape))
+print("Trainable parameters:", sum(p.numel() for p in layer.parameters()))
+PY
 ```
 
-If your dataset path differs, edit:
+MTL spatial matrices initialize on the first forward pass. Initialize the model at the intended input resolution before counting parameters or constructing an optimizer. Changing the input dimensions can reinitialize the transformation matrices.
 
-```text
-src/yolo11/data/dotav1.yaml
-src/yolo11/data/dotav1_23.yaml
-```
-
-## 4) Reproduce Training Experiments
-
-Run all commands from repository root.
-
-### 4.1) Experiment 1: ResNet-101 on CIFAR-10
-
-Paper settings: `epochs=200`, `batch=128`, `lr=1e-3`, `weight_decay=1e-5`.
-
-#### Baseline (vanilla CNN)
+For a short CIFAR-10 training run:
 
 ```bash
 python train_resnet.py \
-  --model resnet101 \
-  --data cifar10 \
-  --num_classes 10 \
-  --batch 128 \
-  --epochs 200 \
-  --learning_rate 0.001 \
-  --weight_decay 1e-5 \
-  --num_workers 16 \
+  --model resnet101 --method dmtl --T 3 \
+  --data cifar10 --num_classes 10 \
+  --epochs 1 --batch 32 --fraction 0.01 --num_workers 2 \
+  --learning_rate 0.001 --weight_decay 1e-5 \
+  --exp_name quickstart-dmtl --output_dir output/quickstart
+```
+
+CIFAR-10 downloads automatically to `data/`. This run checks training and checkpoint creation; it is too short to reproduce research accuracy. The best and final checkpoints are saved as `output/quickstart/best_quickstart-dmtl_model.pth` and `output/quickstart/quickstart-dmtl_model.pth`. Add `--device cpu` to run without CUDA.
+
+## Experiments
+
+### ResNet-101 on CIFAR-10
+
+The commands below use 200 epochs, batch size 128, learning rate `0.001`, and weight decay `1e-5`, with seed 2505 by default. The learning rate is explicit because the script default is `0.0003`.
+
+Train the vanilla reference:
+
+```bash
+python train_resnet.py \
+  --model resnet101 --method vanilla --data cifar10 \
+  --num_classes 10 --epochs 200 --batch 128 \
+  --learning_rate 0.001 --weight_decay 1e-5 \
   --exp_name Resnet101-CIFAR10
 ```
 
-Reduced-data (2/5 split):
+Train a depth-selective variant:
 
 ```bash
 python train_resnet.py \
-  --model resnet101 \
-  --data cifar10 \
-  --num_classes 10 \
-  --batch 128 \
-  --epochs 200 \
-  --learning_rate 0.001 \
-  --weight_decay 1e-5 \
-  --fraction 0.4 \
-  --num_workers 16 \
-  --exp_name Resnet101-CIFAR10-25
+  --model resnet101 --method dmtl --T 3 --data cifar10 \
+  --num_classes 10 --epochs 200 --batch 128 \
+  --learning_rate 0.001 --weight_decay 1e-5 \
+  --exp_name 'D-MTL[T=3]-Resnet101-CIFAR10'
 ```
 
-#### Low-Rank baselines (K = 229, 260, 300)
-
-```bash
-for K in 229 260 300; do
-  python train_resnet.py \
-    --model lowrank_resnet101 \
-    --rank ${K} \
-    --data cifar10 \
-    --num_classes 10 \
-    --batch 128 \
-    --epochs 200 \
-    --learning_rate 0.001 \
-    --weight_decay 1e-5 \
-    --num_workers 16 \
-    --exp_name "LR[K=${K}]-Resnet101-CIFAR10"
-done
-```
-
-#### MLconv baselines (R = 4, 6, 8)
-
-```bash
-for R in 4 6 8; do
-  python train_resnet.py \
-    --model mlconv_resnet101 \
-    --rank ${R} \
-    --data cifar10 \
-    --num_classes 10 \
-    --batch 128 \
-    --epochs 200 \
-    --learning_rate 0.001 \
-    --weight_decay 1e-5 \
-    --num_workers 16 \
-    --exp_name "MLconv[R=${R}]-Resnet101-CIFAR10"
-done
-```
-
-#### MTL variants (T = 3, 15, 42)
-
-`T=3`:
+Train a rank-selective variant using the vanilla checkpoint for layer selection:
 
 ```bash
 python train_resnet.py \
-  --model mtl_resnet101 \
-  --data cifar10 \
-  --num_classes 10 \
-  --batch 128 \
-  --epochs 200 \
-  --learning_rate 0.001 \
-  --weight_decay 1e-5 \
-  --num_workers 16 \
-  --exp_name "MTL[T=3]-Resnet101-CIFAR10" \
-  --replaces layer4.1.conv3 layer4.2
+  --model resnet101 --method rkmtl --tau 0.9 \
+  --selection_checkpoint output/best_Resnet101-CIFAR10_model.pth \
+  --data cifar10 --num_classes 10 --epochs 200 --batch 128 \
+  --learning_rate 0.001 --weight_decay 1e-5 \
+  --exp_name 'Rk-MTL[tau=0.9]-Resnet101-CIFAR10'
 ```
 
-`T=15`:
+For these CIFAR-10 strategies, eligible convolutions exclude 1×1 kernels. Rk-MTL unfolds each reference weight tensor into a matrix with output channels as rows. It normalizes singular values into probabilities, computes `exp(entropy) / min(matrix.shape)`, and selects layers strictly below `tau`. The selection checkpoint supplies the scoring weights; it does not initialize CIFAR-10 training weights.
 
-```bash
-python train_resnet.py \
-  --model mtl_resnet101 \
-  --data cifar10 \
-  --num_classes 10 \
-  --batch 128 \
-  --epochs 200 \
-  --learning_rate 0.001 \
-  --weight_decay 1e-5 \
-  --num_workers 16 \
-  --exp_name "MTL[T=15]-Resnet101-CIFAR10" \
-  --replaces layer3.20.conv3 layer3.21 layer3.22 layer4.0 layer4.1 layer4.2
-```
+For low-rank and MLConv comparisons, use the same training settings with these method arguments:
 
-`T=42`:
+| Method | Arguments | Example ranks |
+| --- | --- | --- |
+| Low-rank | `--method lowrank --rank K` | `K = 229, 260, 300` |
+| MLConv | `--method mlconv --rank R` | `R = 4, 6, 8` |
 
-```bash
-python train_resnet.py \
-  --model mtl_resnet101 \
-  --data cifar10 \
-  --num_classes 10 \
-  --batch 128 \
-  --epochs 200 \
-  --learning_rate 0.001 \
-  --weight_decay 1e-5 \
-  --num_workers 16 \
-  --exp_name "MTL[T=42]-Resnet101-CIFAR10" \
-  --replaces \
-    layer3.11.conv3 layer3.12 layer3.13 layer3.14 layer3.15 layer3.16 \
-    layer3.17 layer3.18 layer3.19 layer3.20 layer3.21 layer3.22 \
-    layer4.0 layer4.1 layer4.2
-```
+Manual MTL replacement remains available through `--model mtl_resnet101 --replaces LAYER ...`. For the reduced CIFAR-10 experiment, add `--fraction 0.4` and choose a separate experiment name. The selection count `T` refers to eligible convolution modules in the current automatic strategy; legacy names and replacement lists should be checked before comparing configurations.
 
-### 4.2) Experiment 2: YOLO11x on DOTA-v1
+### YOLO11x on DOTA-v1
 
-Paper settings: `epochs=300`, `batch=16`, `imgsz=640`.
-
-#### Baseline
-
-```bash
-python train_yolo11.py \
-  --model_config src/yolo11/config/yolo11x-obb.yaml \
-  --data src/yolo11/data/dotav1.yaml \
-  --weights yolo11x.pt \
-  --epochs 300 \
-  --imgsz 640 \
-  --batch 16 \
-  --lr 0.001 \
-  --device cuda \
-  --exp_name "YOLO11x-DOTAv1"
-```
-
-#### Low-Rank baselines (K = 180, 220, 265, 300)
-
-```bash
-for K in 180 220 265 300; do
-  python train_yolo11.py \
-    --model_config src/yolo11/config/yolo11x-obb_lowrank.yaml \
-    --rank ${K} \
-    --data src/yolo11/data/dotav1.yaml \
-    --weights yolo11x.pt \
-    --epochs 300 \
-    --imgsz 640 \
-    --batch 16 \
-    --lr 0.001 \
-    --device cuda \
-    --exp_name "LR[K=${K}]-YOLO11x-DOTAv1"
-done
-```
-
-#### MLconv baselines (R = 1, 2, 4, 5)
-
-```bash
-for R in 1 2 4 5; do
-  python train_yolo11.py \
-    --model_config src/yolo11/config/yolo11x-obb_mlconv.yaml \
-    --rank ${R} \
-    --data src/yolo11/data/dotav1.yaml \
-    --weights yolo11x.pt \
-    --epochs 300 \
-    --imgsz 640 \
-    --batch 16 \
-    --lr 0.001 \
-    --device cuda \
-    --exp_name "MLconv[R=${R}]-YOLO11x-DOTAv1"
-done
-```
-
-#### MTL variants
-
-`T=17`:
-
-```bash
-python train_yolo11.py \
-  --model_config 'src/yolo11/config/yolo11x-obb_mtl[20,22].yaml' \
-  --data src/yolo11/data/dotav1.yaml \
-  --weights yolo11x.pt \
-  --epochs 300 \
-  --imgsz 640 \
-  --batch 16 \
-  --lr 0.001 \
-  --device cuda \
-  --exp_name "MTL[T=17]-YOLO11x-DOTAv1"
-```
-
-`T=24`:
-
-```bash
-python train_yolo11.py \
-  --model_config 'src/yolo11/config/yolo11x-obb_mtl[17,19,20,22].yaml' \
-  --data src/yolo11/data/dotav1.yaml \
-  --weights yolo11x.pt \
-  --epochs 300 \
-  --imgsz 640 \
-  --batch 16 \
-  --lr 0.001 \
-  --device cuda \
-  --exp_name "MTL[T=24]-YOLO11x-DOTAv1"
-```
-
-`T=60`:
-
-```bash
-python train_yolo11.py \
-  --model_config 'src/yolo11/config/yolo11x-obb_mtl[8,9,10,13,16,17,19,20,22].yaml' \
-  --data src/yolo11/data/dotav1.yaml \
-  --weights yolo11x.pt \
-  --epochs 300 \
-  --imgsz 640 \
-  --batch 16 \
-  --lr 0.001 \
-  --device cuda \
-  --exp_name "MTL[T=60]-YOLO11x-DOTAv1"
-```
-
-`T=61`:
-
-```bash
-python train_yolo11.py \
-  --model_config 'src/yolo11/config/yolo11x-obb_mtl[7,8,9,10,13,16,17,19,20,22].yaml' \
-  --data src/yolo11/data/dotav1.yaml \
-  --weights yolo11x.pt \
-  --epochs 300 \
-  --imgsz 640 \
-  --batch 16 \
-  --lr 0.001 \
-  --device cuda \
-  --exp_name "MTL[T=61]-YOLO11x-DOTAv1"
-```
-
-Reduced-data DOTA (2/3) uses:
+The dataset configuration [dotav1.yaml](src/yolo11/data/dotav1.yaml) expects this local layout:
 
 ```text
-src/yolo11/data/dotav1_23.yaml
+/work/datasets/DOTAv1/
+  images/train/
+  images/val/
+  images/test/
+  labels/train/
+  labels/val/
+  labels/test/
 ```
 
-Use the same commands above and replace `--data src/yolo11/data/dotav1.yaml` with `--data src/yolo11/data/dotav1_23.yaml`.
+Set `path` in the YAML to your dataset root. Labels must use the Ultralytics oriented-bounding-box format. The reduced-data configuration is [dotav1_23.yaml](src/yolo11/data/dotav1_23.yaml); prepare its referenced subset before using it.
 
-## 5) Reproduce Evaluation
+Train the vanilla reference:
 
-### CIFAR-10 checkpoint evaluation
+```bash
+python train_yolo11.py \
+  --model_config src/yolo11/config/yolo11x-obb.yaml --method vanilla \
+  --data src/yolo11/data/dotav1.yaml --weights yolo11x.pt \
+  --epochs 300 --imgsz 640 --batch 16 --lr 0.001 --device cuda \
+  --exp_name YOLO11x-DOTAv1
+```
+
+Train a depth-selective variant:
+
+```bash
+python train_yolo11.py \
+  --model_config src/yolo11/config/yolo11x-obb.yaml --method dmtl --T 17 \
+  --data src/yolo11/data/dotav1.yaml --weights yolo11x.pt \
+  --epochs 300 --imgsz 640 --batch 16 --lr 0.001 --device cuda \
+  --exp_name 'D-MTL[T=17]-YOLO11x-DOTAv1'
+```
+
+For Rk-MTL, replace `--method dmtl --T 17` with `--method rkmtl --tau 0.9 --selection_checkpoint PATH_TO_VANILLA_CHECKPOINT` and choose a new experiment name. Automatic YOLO selection excludes 1×1 convolutions and detection-head modules. The threshold is an example setting; the resulting replacement count depends on the reference weights.
+
+For low-rank comparisons, use `yolo11x-obb_lowrank.yaml`, `--method lowrank`, and `--rank K` (`180, 220, 265, 300`). For MLConv, use `yolo11x-obb_mlconv.yaml`, `--method mlconv`, and `--rank R` (`1, 2, 4, 5`). Legacy MTL YAML configurations are also provided in `src/yolo11/config/`.
+
+### Additional ImageNet-1K experiments
+
+`train_resnet50_imagenet1k.py` supports vanilla, low-rank, MLConv, D-MTL, and Rk-MTL training, including distributed execution. Supply ImageNet-1K separately in `ImageFolder` layout with `train/CLASS/` and `val/CLASS/` directories.
+
+```bash
+python train_resnet50_imagenet1k.py \
+  --data_dir /path/to/imagenet1k --method dmtl --T 3 \
+  --epochs 90 --batch_size 128 --no_wandb \
+  --exp_name ResNet50-ImageNet1K-DMTL-T3
+```
+
+Use `--K` for low-rank, `--R` for MLConv, or `--tau` with `--selection_checkpoint` for Rk-MTL. This driver has its own optimization and eligibility settings; consult its `--help` before comparing it with CIFAR-10 runs.
+
+## Evaluation and performance analysis
+
+Evaluate a CIFAR-10 checkpoint:
 
 ```bash
 python evaluation_cifar10.py \
-  --checkpoint 'checkpoints/cifar10/best_MTL[T=42]-Resnet101-CIFAR10_model.pth' \
-  --arch resnet101 \
-  --method auto \
-  --batch_size 128 \
-  --download \
-  --device cuda
+  --checkpoint output/quickstart/best_quickstart-dmtl_model.pth \
+  --arch resnet101 --method auto --batch_size 128 --download --device cuda
 ```
 
-### DOTA-v1 checkpoint evaluation
+Evaluate an existing DOTA-v1 checkpoint:
 
 ```bash
 python evaluation_dotav1.py \
   --checkpoint 'checkpoints/dotav1/best_MTL[T=17]-YOLO11x-DOTAv1.pt' \
-  --method auto \
-  --data src/yolo11/data/dotav1.yaml \
-  --split val \
-  --imgsz 640 \
-  --batch 16 \
-  --workers 8 \
-  --device cuda
+  --method auto --data src/yolo11/data/dotav1.yaml \
+  --split val --imgsz 640 --batch 16 --workers 8 --device cuda
 ```
 
-## 6) Reproduce Forward-Speed Tables
-
-### CIFAR-10 speed table (paper setting, batch=1)
+Generate parameter, multiplication-cost, and latency tables:
 
 ```bash
-python speedup_cifar10.py \
-  --mode table \
-  --arch resnet101 \
-  --device cuda \
-  --batch_size 1 \
-  --repeats 3 \
-  --warmup_batches 10 \
-  --num_workers 8 \
-  --table_output result/cifar10/forward_speed_table_rows.tex
+python benchmark_resnet101_cifar10_exp1.py --device cuda
+python benchmark_yolo11x_dotav1_exp2.py --device cuda
 ```
 
-Subset timing (1000 samples):
+These benchmark drivers use synthetic inputs and configured reference checkpoints/CSV files. Inspect `--help` to set checkpoint paths, timing budgets, and output files. They write CSV, JSON, and LaTeX tables under `result/` by default.
+
+The `speedup_cifar10.py` and `speedup_dotav1.py` drivers additionally measure dataset forward speed. Use consistent devices, input sizes, batch sizes, warmup, and timing budgets across methods. Checkpoint-based and architecture-only measurements represent different comparisons. Parameter savings alone do not establish a latency improvement.
+
+Archived plots and tables are under [result/](result/). Plotting scripts are in `utils/`; their `--help` output describes CSV inputs and figure destinations. Full training and timing runs require substantially more compute than the quick start.
+
+## Repository layout
+
+```text
+src/
+  mtl/                         Multilinear layers and CNN conversion
+  lowrank/                     Low-rank convolution comparisons
+  mlconv/                      MLConv comparisons
+  resnet/                      Local ResNet implementations
+  yolo11/config/               YOLO model configurations
+  yolo11/data/                 DOTA dataset configurations
+train_resnet.py                CIFAR-10 training
+train_yolo11.py                YOLO11 training
+train_resnet50_imagenet1k.py    Additional ImageNet-1K training
+evaluation_*.py               Checkpoint evaluation
+benchmark_*.py                Parameter/cost/latency table generation
+speedup_*.py                  Dataset forward-speed analysis
+redundancy_quantify.py         Convolution weight/rank analysis
+utils/                         Selection, dataset, and plotting utilities
+checkpoints/                   Local reference checkpoints
+result/                        Experiment plots and tables
+output/                        Training checkpoints and run artifacts
+requirements.txt               Python experiment dependencies
+environment.yml                Original Conda environment snapshot
+```
+
+ResNet checkpoints default to `output/`; YOLO artifacts are organized under `output/<project>/<exp_name>/`. Use distinct experiment names and output paths to preserve earlier runs. Reference checkpoints and datasets must be available locally for commands that use them.
+
+## Validation
+
+Run the MTL check above to verify forward computation and differentiation. The MTL module also includes a standalone demonstration:
 
 ```bash
-python speedup_cifar10.py \
-  --mode table \
-  --arch resnet101 \
-  --device cuda \
-  --batch_size 1 \
-  --repeats 3 \
-  --warmup_batches 10 \
-  --max_batches 1000 \
-  --num_workers 8 \
-  --table_output result/cifar10/forward_speed_table_rows_1k.tex
+python -m src.mtl.mtl
 ```
 
-### DOTA-v1 speed table (paper setting, batch=1)
+The legacy `src/mtl/test_mtl.py` imports `MultilinearTransformationLayer`, which is no longer exported by `src.mtl`; it requires an update before it can serve as automated validation. The quick-start checks do not validate full training accuracy or reproduce archived results.
 
-```bash
-python speedup_dotav1.py \
-  --mode table \
-  --table_variant full \
-  --device cuda \
-  --batch 1 \
-  --repeats 3 \
-  --workers 8 \
-  --show_row_progress \
-  --allow_arch_fallback \
-  --table_output result/dotav1/forward_speed_table_rows.tex
+## Citation
+
+```bibtex
+@inproceedings{nguyen2026mtl,
+  author    = {Nguyen, Van Tien and Dhanaraj, Mayur and Markopoulos, Panagiotis},
+  title     = {Depth- and Rank-Selective Multilinear Transformation Layers for Compact {CNNs}},
+  booktitle = {Proceedings of the 60th Asilomar Conference on Signals, Systems, and Computers},
+  address   = {Pacific Grove, CA, USA},
+  publisher = {IEEE},
+  month     = oct,
+  year      = {2026},
+  note      = {To appear}
+}
 ```
 
-Subset timing (first 1000 samples from selected split):
+## Contact
 
-```bash
-python speedup_dotav1.py \
-  --mode table \
-  --table_variant full \
-  --device cuda \
-  --batch 1 \
-  --repeats 3 \
-  --workers 8 \
-  --show_row_progress \
-  --allow_arch_fallback \
-  --max_samples 1000 \
-  --table_output result/dotav1/forward_speed_table_rows_1k.tex
-```
+**Van Tien Nguyen**
 
-Note: if `--split val` is used, DOTA-v1 val has ~458 images, so `--max_samples 1000` falls back to all available val samples.
-
-## 7) Outputs and Checkpoints
-
-1. ResNet training checkpoints are written to `output/` by default.
-2. YOLO training artifacts are written under `output/<project>/<exp_name>/`.
-3. Speed table rows are written to the path passed in `--table_output`.
-
-## 8) Notes
-
-1. Run with fixed seeds for fair comparisons.
-2. Keep the same split, batch, and timing flags across baseline and methods when reporting normalized speedups.
-3. For strict apple-to-apple speed comparisons in DOTA, provide all row checkpoints or use `--no_checkpoints` to force architecture-only builds consistently.
-
-
-## Contact information: vantn.prof@gmail.com
+[vantn.prof@gmail.com](mailto:vantn.prof@gmail.com) · [Personal website](https://vantnprof.github.io)
